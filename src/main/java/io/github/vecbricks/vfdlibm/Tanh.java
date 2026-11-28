@@ -35,23 +35,24 @@ import jdk.incubator.vector.VectorSpecies;
  * expm1(two*|x|)}, {@code z = one - two/(t+two)}; from 22 up {@code z = one - tiny}, which is 1;
  * and return {@code z} with {@code x}'s sign, {@code -z} for a negative {@code x}. An infinity or a
  * NaN returns {@code one/x+one} or {@code one/x-one}. Every operation is the C's, in the C's order,
- * with no fused multiply-add and no reassociation, so no lemma of its own is needed beyond L13's
- * blend argument; what it rests on through {@link Expm1#expm1Core}, L10 and L11 and through them
- * exp's L1, L2 and L5, is in {@code PROOFS.md}'s tanh section, with the hinge that every lane whose
- * {@code expm1} is kept lies outside {@link Expm1#expm1Rare}.
+ * with no fused multiply-add and no reassociation. The port's one {@code expm1} call where the C
+ * makes two, and its one division for the C's two forms, are {@code PROOFS.md}'s L23: its hinge
+ * is that every lane whose {@code expm1} is kept lies outside {@link Expm1#expm1Rare}, and it
+ * rests on L13's blend argument and, through {@link Expm1#expm1Core}, on L10 and L11 and exp's
+ * L1, L2 and L5.
  *
  * <p>The {@code expm1} is {@link Expm1#expm1Core}, the only entry into {@code Expm1} this class
  * uses, of one argument per lane: {@code two*|x|} from {@code |x| = 1} on and {@code -two*|x|}
  * below it, picked by the C's test before the call. Its result is {@code StrictMath.expm1}'s on
  * every lane the result keeps: those arguments lie in {@code (-2, -2^-54]} and {@code [2, 44)},
- * none of expm1's early returns. A lane below {@code 2^-55} or from 22 up gets a value the core
- * computes and nobody keeps.
+ * none of expm1's early returns (L23 (a)). A lane below {@code 2^-55} or from 22 up gets a value
+ * the core computes and nobody keeps.
  *
  * <p>The two forms share one division: its numerator is {@code -t} below {@code |x| = 1} and
  * {@code two} from it on, over {@code t+two}, and the lanes from 1 on then take {@code one - q};
- * both are blended by the high word (L13). The lanes from 22 up, the infinities' and NaNs' aside,
- * take {@code one - tiny}, and the sign is applied as the C's last line does, to every lane but the
- * tiny ones, which return before it.
+ * both are blended by the high word (L23 (b), L13). The lanes from 22 up, the infinities' and
+ * NaNs' aside, take {@code one - tiny}, and the sign is applied as the C's last line does, to every
+ * lane but the tiny ones, which return before it.
  *
  * <p>The C's first branch, an infinity or a NaN ({@code ix >= 0x7ff00000}), is the one rare path,
  * finished per lane with {@code StrictMath.tanh}, as sinh finishes its own non-finite lanes. So no

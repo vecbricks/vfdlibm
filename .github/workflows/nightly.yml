@@ -140,6 +140,10 @@ jobs:
         run: |
           # Every function of the night: each matrix and each check below reads this list, so a
           # new port is added here (and in `reach`, if it computes through another port).
+          # Follow-up: tanh is left out of `all`, though Nightly, Sweep, Fuzz and dev/nightly.sh
+          # take it, because a fourteenth function makes the documented dispatch of 16 shards
+          # with pair-passes both 272 jobs, past the 256 a matrix holds (below). The follow-up
+          # adds tanh here and routes expm1's three faults in `reach` to tanh as well.
           all='exp expm1 log log10 log1p sinh cosh atan asin acos atan2 hypot pow'
           # The functions of `all` that take two arguments: atan2, hypot and pow. A port of another
           # is added here as well as to `all`, and each sweep matrix then has an entry for each
@@ -201,6 +205,10 @@ jobs:
             case "$1" in
               atan.*) echo 'atan atan2' ;;
               log.*) echo 'log log10' ;;
+              # Follow-up: these three reach tanh too, which computes through Expm1.expm1Core
+              # (TanhTest fails under each, SKILLS.md "What the tanh port taught"); tanh is left
+              # out while it is not in `all` (the 256-job cap, above). The follow-up makes this
+              # 'expm1 sinh tanh' when it adds tanh to `all`.
               expm1.dropCorrection | expm1.constantOffByOneUlp | expm1.dropKForcing)
                 echo 'expm1 sinh' ;;
               exp.dropCorrection | exp.constantOffByOneUlp) echo 'exp cosh' ;;

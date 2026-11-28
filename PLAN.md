@@ -255,10 +255,9 @@ and every finite lane in the vector, the infinities and NaNs finished per lane. 
   `PowBenchmark` one for `pow` (the same; `pow-epyc7763-2026-11-23.txt` and
   `pow-xeon8573c-2026-11-24.txt` read it, one run each, its `rareOracle` row the allocation
   baseline).
-  Each of the thirteen, and `tanh`, has rows at `SPECIES_MAX` (`*Max`), which the allocation
-  check covers: the finish of `exp`, `expm1`, `log`, `log10` and `log1p` boxed there on mixed data
-  until its first
-  eight lanes were written out (`bench/results/max-finish-laptop-2026-11-20.txt`, then
+  Each of the thirteen, and `tanh`, has rows at `SPECIES_MAX` (`*Max`), which the allocation check
+  covers: the finish of `exp`, `expm1`, `log`, `log10` and `log1p` boxed there on mixed data until
+  its first eight lanes were written out (`bench/results/max-finish-laptop-2026-11-20.txt`, then
   `bench/results/max-finish-alloc-free-laptop-2026-11-21.txt`, a laptop reading of allocation only);
   no file reads the earlier finish of `sinh` or `cosh`, whose current rows the host files of 21
   November read (`bench/results/sinh-xeon8573c-2026-11-21.txt` and the like). `asin`, `atan` and

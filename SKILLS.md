@@ -1513,7 +1513,7 @@ mnemonic); the other operations count the same at both widths.
   on and on `-two*|x|` below it. The port picks the argument per lane by the same test and nests
   one `Expm1.expm1Core`, as sinh does, so the body is one port body with the `Lanes` calls first.
   The kept arguments lie in `(-2, -2^-54]` and `[2, 44)`, none of expm1's early returns; that is
-  the port's one hinge (`PROOFS.md`, tanh), and `TanhTest.falseHingesAreCaught` shows the check
+  the port's one hinge (`PROOFS.md`, L23), and `TanhTest.falseHingesAreCaught` shows the check
   failing for a tiny word one lower, a split at 32 and a limit at 368.
 - **Every finite lane in the vector; only the non-finite ones per lane.** The saturated range
   from 22 up is a constant, `one - tiny`, and the sign, so it is blended rather than finished.

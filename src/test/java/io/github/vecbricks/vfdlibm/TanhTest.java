@@ -35,8 +35,8 @@ import org.junit.jupiter.params.provider.EnumSource;
  * {@link VFdlibm#tanh}, unmasked and masked, on s_tanh.c's high-word tests, the special values,
  * subnormals, sampled bit patterns over the whole domain, dense draws over each range the C
  * treats differently, both signs, and every subset of a vector's lanes rare; and the hinge of
- * PROOFS.md's tanh section, that no lane whose {@code expm1} is kept is one of {@link
- * Expm1#expm1Rare}'s. No published hard cases: no file under {@code hard-cases/} is tanh's.
+ * PROOFS.md's L23, that no lane whose {@code expm1} is kept is one of {@link Expm1#expm1Rare}'s.
+ * No published hard cases: no file under {@code hard-cases/} is tanh's.
  */
 class TanhTest {
 
@@ -362,7 +362,7 @@ class TanhTest {
   }
 
   // ---------------------------------------------------------------------------------------------
-  // The hinge of PROOFS.md's tanh section: Expm1.expm1Core is StrictMath.expm1 on every lane
+  // The hinge of PROOFS.md's L23: Expm1.expm1Core is StrictMath.expm1 on every lane
   // outside Expm1.expm1Rare, so tanh's lanes are the C's only if no lane whose t is kept has an
   // argument expm1Rare sets.
   // ---------------------------------------------------------------------------------------------
@@ -407,7 +407,7 @@ class TanhTest {
   }
 
   /**
-   * The hinge holds: under s_tanh.c's own words no kept lane's argument is rare. Its arguments
+   * L23's hinge holds: under s_tanh.c's own words no kept lane's argument is rare. Its arguments
    * are {@code -two*|x|} of {@code (-2, -2^-54]} and {@code two*|x|} of {@code [2, 44)}: not
    * below expm1's tiny word (doubling {@code 2^-55} gives expm1's {@code 2^-54}, as the words
    * say), not below {@code -56*ln2} and not above {@code o_threshold}, and finite.
@@ -421,10 +421,10 @@ class TanhTest {
   }
 
   /**
-   * The hinge's check fails when each of its three conditions is false: the tiny word one lower
-   * (a kept argument below expm1's 2^-54), the split at 32 and not at 1 (a kept {@code -two*|x|}
-   * below {@code -56*ln2}, from about 19.4 up), and the limit at 368 and not at 22 (a kept {@code
-   * two*|x|} above {@code o_threshold}, from about 354.9 up).
+   * L23's check fails when each of its three hinges is false: the tiny word one lower (H2, a
+   * kept argument below expm1's 2^-54), the split at 32 and not at 1 (H3, a kept {@code
+   * -two*|x|} below {@code -56*ln2}, from about 19.4 up), and the limit at 368 and not at 22 (H4,
+   * a kept {@code two*|x|} above {@code o_threshold}, from about 354.9 up).
    */
   @ParameterizedTest
   @EnumSource(VectorWidth.class)
