@@ -1183,7 +1183,7 @@ argument, checked at its boundaries and on samples, not over every word. Informa
 kernel is `log1pBlended`'s operations with these compares and long words, which only Varka's
 vector tie checks.
 
-## Blends (the argument sinh and cosh share)
+## Blends (the argument sinh, cosh and tanh share)
 
 ### L13. A blend of branches computes the C's branch on each lane
 
@@ -1373,6 +1373,129 @@ with s_expm1.c's lines in scalar Java, is `StrictMath.cosh`.
 **Encoding.** No file of its own. The files of exp's lemmas check their steps for cosh as they
 stand, `expCore` being the same body. Informal here: that the port's blends take each branch on
 exactly the C's lanes, and that it computes these steps, the code's text.
+
+## tanh (`Tanh.java`, from `s_tanh.c`)
+
+s_tanh.c returns `one/x+one` or `one/x-one` for a non-finite `x` (lines 61-63); for `|x| < 22`
+(`ix < 0x40360000`, line 67) it returns `x*(one+x)` below `2^-55` (68-69), and otherwise takes
+`z = one - two/(t+two)` with `t = expm1(two*fabs(x))` from `|x| = 1` on (70-72) and `z =
+-t/(t+two)` with `t = expm1(-two*fabs(x))` below it (74-75); from 22 up `z = one - tiny` (79); and
+it returns `z` for `jx >= 0` and `-z` otherwise (81). Line numbers in this section are
+`reference/fdlibm-5.3/s_tanh.c`'s. The port computes every finite lane in the vector in the C's
+order, with no fused multiply-add and no reassociation. It departs from the C's text in two
+places, one `expm1Core` call where the C makes two and one division shared by the two forms, and
+both are **L23** below, which rests on L13's blend argument and on expm1's L10 and L11. Where
+else its text is not the C's:
+
+- Line 79's `one - tiny` is a constant, `Tanh.SATURATED`, the same IEEE subtraction evaluated once
+  by the compiler (a constant expression of `double`s, JLS 15.29, rounded as at run time); it is
+  `1.0`, which `TanhTest.constantsAreTheSourcesBits` pins.
+- The sign of line 81 is the vector's `NEG` of `z` under the mask `jx < 0`, an exact negation on
+  every lane it keeps (none is a `NaN`), and the tiny lanes' `x*(one+x)` is blended over it, since
+  the C returns them before line 81.
+- The lanes of `ix >= 0x7ff00000`, the infinities and the NaNs (lines 61-63), are finished per lane
+  by `StrictMath.tanh`, which is the C, as sinh finishes its own: no computation of the port is in
+  them, and so no kept lane is a `NaN` made in the vector, and L13's exception for a `NaN`'s
+  payload does not arise.
+
+**L13 for tanh.** H1 (selection) holds: every mask is the C's compare on the same `ix` (`ix <
+0x40360000`, `ix < 0x3c800000`, `ix >= 0x3ff00000`, `ix >= 0x7ff00000`) or on `jx` (`jx < 0`),
+nested as the C nests them (the tiny return and the non-finite lanes blended or finished last).
+H2 (operands) holds for the two operand blends of L23, and every other operation is the C's in
+its order. H3 (totality) holds: IEEE operations on doubles, compares, int lane bit operations,
+reinterpretations and blends, no integer division and no indexed load, so the values a discarded
+lane takes (`expm1Core` of a tiny or a huge argument, a quotient of a non-finite lane) are values
+and nothing else. H4 (select) holds: each blend is a `blend`.
+
+Sinh's section has the same shape, one `expm1Core` and one division of two forms, and names no
+lemma for it: its argument is `|x|` itself, in `[2^-28, 22)`, far inside expm1's common lanes on
+every side, which its "What it rests on" says. Tanh's argument is a product picked by line 70's
+test, and three of tanh's words decide whether it is clear of `expm1Rare`, the tiny word with no
+margin at all (`2 * 2^-55` is expm1's `2^-54`): so the hinge is numbered, and a change to the
+tiny word, the split at 1 or the limit at 22 has a lemma to point at.
+
+### L23. tanh's two `expm1` calls as one, and its two forms as one division
+
+**Statement.** On every lane the port keeps the `expm1` of, `0x3c800000 <= ix < 0x40360000`
+(`2^-55 <= |x| < 22`): (a) the port's `t = Expm1.expm1Core(a)`, with `a = two*|x|` where `ix >=
+0x3ff00000` and `a = (-two)*|x|` below it, is the C's `t` of line 71 or 74, bit for bit, because
+`a` is a lane `Expm1.expm1Rare` leaves clear; and (b) the port's `q = n/(t+two)`, with `n = two`
+where `ix >= 0x3ff00000` and `n = -t` below it, then `one - q` on the lanes from 1 on, is the C's
+`z` of line 72 or 75, bit for bit.
+
+**Hypotheses.**
+
+- **H1, the domain.** Any double `x`, with `ix = __HI(x)&0x7fffffff` as line 58 computes it. The
+  lemma speaks of the lanes of `0x3c800000 <= ix < 0x40360000`; on every other lane `t` and `q`
+  are computed and not kept (the tiny return, the saturated constant, the per-lane finish), which
+  is L13's H3.
+- **H2, the tiny word (T1).** `Tanh.HX_TINY` is `0x3c800000`, `2^-55`, line 68's literal, and
+  `Tanh.HX_TINY + 0x00100000 == Expm1.HX_TINY`, `0x3c900000`, `2^-54`, s_expm1.c's tiny word
+  (line 177). It holds: both are the C's literals, pinned by each class's
+  `constantsAreTheSourcesBits`, and `TanhTest.noKeptLaneHasARareExpm1Argument` asserts the sum.
+- **H3, the split (T2).** The negative argument is taken on `ix < Tanh.HX_ONE`, `0x3ff00000`,
+  `|x| < 1` (line 70), so it lies in `(-2, -2^-54]`, above `-56 ln2` (about `-38.8`), below which
+  s_expm1.c returns `tiny-one` (lines 155-158). It holds for any split up to `28 ln2` (about
+  19.4) and is false above it.
+- **H4, the limit (T3).** The positive argument is taken on `Tanh.HX_ONE <= ix < Tanh.HX_LIMIT`,
+  `1 <= |x| < 22` (lines 67 and 70), so it lies in `[2, 44)`, finite and below `o_threshold`
+  (about 709.78), above which s_expm1.c returns `huge*huge` (lines 146-153). It holds for any
+  limit up to `o_threshold/2` (about 354.9) and is false above it.
+- **H5, one mask for each pick.** The argument `a`, the numerator `n` and the choice of `one - q`
+  are each picked by line 70's compare, `ix >= 0x3ff00000`, on the lane's own `ix`: L13's H1, on
+  the same word as the C.
+
+**IEEE properties.** (R4): `*`, `+`, `/` and `-` each return `fl` of the exact result, a function
+of the operands alone, and a representable result rounds to itself. (R3): `fl(-1 * v) = -v`, so a
+negation is exact. `ABS` is `fabs` on every non-`NaN` double, and no kept lane is a `NaN` (H1).
+
+**Proof.** (a) Fix a kept lane. By H1 and H2, `2^-55 <= |x| < 22`, a normal double, so `2|x|`
+has `|x|`'s significand and an exponent one more and is a double: `two*|x|` and `(-two)*|x|` are
+exact (R4) and equal `+2|x|` and `-2|x|`. The C's `-two*fabs(x)` of line 74 is `(-two)*fabs(x)`
+by C's precedence, the same product. So `a` is, bit for bit, the argument the C passes to `expm1`
+on that lane (H5 picks the same of lines 71 and 74). Its high word is `ix + 0x00100000 >=
+0x3c900000`, so `|a| >= 2^-54` and `a` is not one of expm1's tiny lanes (H2). Below 1, `a` is in
+`(-2, -2^-54]` (H3), and from 1 on in `[2, 44)` (H4): neither of expm1's other early returns, and
+finite. So `Expm1.expm1Rare` leaves `a`'s lane clear, its `k` is between `-3` and `63`, and on
+such a lane `expm1Core` is `StrictMath.expm1` (expm1's section,
+`Expm1Test.coreAndRareMaskAreTheFinishArm`) by L10 for each `k` and L11 for `k == 0`, with exp's
+L1, L2 and L5 under them. So `t` is the C's `t`.
+(b) Same lane, `t` the C's by (a). The denominator `t+two` is the C's addition on the C's
+operands in both forms (R4). From 1 on, the C computes `two/(t+two)` and then `one` less it; the
+port's numerator there is `two` (H5), so `q` is the C's quotient (R4) and `one - q` its `z`.
+Below 1, the C computes `-t/(t+two)`, which C reads as `(-t)/(t+two)`; the port's numerator there
+is `-t`, the exact negation (R3), so `q` is the C's quotient and is the C's `z`, which the port
+keeps (H5). The value the other form takes in a lane is computed and never kept: each pick is a
+`blend` (L13, H4). QED.
+
+**Hinge tests.** `TanhTest.noKeptLaneHasARareExpm1Argument` runs `Expm1.expm1Rare` on the argument
+the port picks for every input of the thresholds, 4096 doubles each side of `+-2^-55`, `+-1` and
+`+-22`, `2^16` draws over the binades `2^-60` to `2^10` and `2^16` of `(-400, 400)`, at every
+width, requires no kept lane among them to be rare, and asserts H2's sum of words.
+`TanhTest.falseHingesAreCaught` requires the same check to find a kept lane with a rare argument
+when each hinge is false: H2 with the tiny word one lower (an argument below `2^-54`), H3 with the
+split at 32 and not 1 (a kept `(-two)*|x|` below `-56 ln2`, from about 19.4 up) and H4 with the
+limit at 368 and not 22 (a kept `two*|x|` above `o_threshold`, from about 354.9 up).
+`TanhTest.coreIsStrictMathOnTheKeptArguments` is the vector tie of (a): `expm1Core` against
+`StrictMath.expm1` on the kept arguments at the hinge's edges. (b) has no hinge but H5, the C's
+own compare, which is L13's H1 and is checked as each port's is, by the vector tie; the planted
+faults `tanh.splitMoved` (the split moved to 2) and `tanh.twoOneUlpOff` (the numerator `two` one
+ulp up) break H5 and the numerator, and `TanhTest`'s fault catchers fail under each. The vector
+tie of the port is `TanhTest`: `VFdlibm.tanh` against `StrictMath.tanh` at every width and
+`SPECIES_MAX`, unmasked and masked, on the thresholds of lines 61, 67, 68 and 70 and their
+neighbours, the words of `|x|` at which `+-2|x|` crosses expm1's own words, the double from which
+tanh rounds to 1 (about 19.06), sampled bit patterns, dense draws of `(-30, 30)`, `[0.5, 2]` and
+`[18, 24]`, the magnitudes from `2^-60` to `2^10` and over every binade, the subnormals, and every
+subset of a vector's lanes rare (`everySubsetOfLanesRare`); `scalarTranscriptionIsStrictMath`
+checks that `cTanh`, s_tanh.c in scalar Java, is `StrictMath.tanh`, in the test JVM and, by
+`scalarTranscriptionIsStrictMathInEveryJitMode`, in a JVM per JIT mode. No hard-case file is
+tanh's.
+
+**Encoding.** No file of its own: H2 to H4 are comparisons of a few constants, checked by the
+tests above, and (b) is the selection of L13. The files of L10 and L11 and of exp's lemmas check
+their steps for tanh's `expm1` as they stand, `expm1Core` being the same body. Informal here:
+that the port's blends take each form on exactly the C's lanes, and that it computes these steps,
+the code's text.
 
 ## asin (`Asin.java`, from `e_asin.c`)
 
