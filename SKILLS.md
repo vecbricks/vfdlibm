@@ -1357,6 +1357,27 @@ mnemonic); the other operations count the same at both widths.
     the levers below are the answer. The plan job at the defaults makes 26 sweep entries, 52 for Arm
     and 26 for the fuzz; 16 shards make 208 sweep entries, and 256 with `both`, exactly the cap, so
     a fourteenth function is refused there; 32 shards of all thirteen (416) are refused.
+  - **Fourteen functions: tanh joins (29 November 2026).** The first three scheduled nights of
+    thirteen are read (`bench/pool/pool.py cost
+    bench/pool/nightly-cost-2026-11-26-to-2026-11-28.tsv`, runs 45780373708, 45964395257 and
+    46122119954): 842 to 859 runner-minutes, 858 by the median, and spans of 69, 81 and 136 minutes.
+    The 136 is the shared pool's, not the night's: that run was created at 07:38 UTC, seven and a
+    half hours after its cron, and it never had more than 10 jobs running at once where the night
+    before held 15 to 16, so other repositories' jobs held the rest of the 20. tanh adds 8 jobs (2
+    sweep, 2 fuzz, 4 Arm); taken at sinh's cost, the function nearest it (both compute through
+    `Expm1.expm1Core`, with one arm each), 56 runner-minutes, a night is about 914. On the slots,
+    its 2 fuzz jobs of about 12.6 minutes add about 3 to the fuzz's span on 8 slots, its Arm jobs
+    (16 runner-minutes) about 3 to Arm's, which ended last on all three nights, and its sweep (12)
+    about 2: about 84 against the median's 81, under the budget's 90, on an estimate, and the first
+    nights with fourteen are the measurement. **The cap:** the plan job at the defaults makes 28
+    sweep entries, 56 for Arm and 28 for the fuzz; 16 shards make 224 sweep entries, and with `both`
+    272, past the 256 a matrix holds, so the plan job refuses that dispatch as it refuses 32 shards
+    (448), and nothing reaches GitHub. All fourteen at 16 shards with both arguments are two
+    dispatches, `pair-passes` 1 and then 2, of 224 jobs each (the concurrency group runs them one
+    after the other), which the refusal names, or one with `both` at 8 shards, 136. Splitting the
+    sweep and Arm matrices in two jobs each would keep the single dispatch but duplicate both jobs'
+    steps and give each half its own `max-parallel`, so the 20-job split (next entry) would have to
+    be redone; a dispatch of 16 shards with both arguments is not worth that.
   - **Slots 6, 8 and 5, and the 20 jobs (21 November 2026).** The matrices' `max-parallel` is 6
     for the sweep, 8 for the fuzz and 5 for Arm: 19, and the proofs job makes 20, all of the free
     plan's jobs while the matrices are full. The plan job runs before them and the fault-caught
@@ -1530,18 +1551,20 @@ mnemonic); the other operations count the same at both widths.
   72's numerator `two` one ulp up changed 35443 of 2^22 draws of `(-30, 30)`
   (`tanh.twoOneUlpOff`). The sizing was a throwaway program over the C in scalar Java.
 - **Which expm1 faults reach tanh.** The same three as sinh's: `dropCorrection`,
-  `constantOffByOneUlp` and `dropKForcing` (the word of `0.5 ln2` is reached by `-2|x|` at `|x|`
-  of about 0.17). `expm1.thresholdMoved` moves the form of `k = 56`, which tanh's argument takes
-  only from `|x|` of about 19.2 up, where its result is 1 in either form, and `guardMissesFilter`
-  belongs to the guarded arm. `TanhTest` failed under the first three and passed under the other
-  two, run by hand as sinh's was; when tanh joins the night, `nightly.yml`'s `reach` sends those
-  three to it.
-- **Not in the night yet.** `Nightly`, `Sweep` and `Fuzz` take `tanh`, but `nightly.yml`'s `all`
-  does not list it. A fourteenth function there makes 16 shards with `pair-passes` `both` 272
-  jobs, past a matrix's 256, which that file and "The nightly sweep and fuzz" above say is exactly
-  the cap with thirteen, and it adds to the night's 66 to 75 minute estimate against the budget of
-  90. A later pull request adds it with both re-read, as pow joined the night after its port
-  (#164).
+  `constantOffByOneUlp` and `dropKForcing` (the word of `0.5 ln2` is reached by `-2|x|` at `|x|` of
+  about 0.17). `expm1.thresholdMoved` moves the form of `k = 56`, which tanh's argument takes only
+  from `|x|` of about 19.2 up, where its result is 1 in either form, and `guardMissesFilter` belongs
+  to the guarded arm. `TanhTest` failed under the first three and passed under the other two, run by
+  hand as sinh's was, so `nightly.yml`'s `reach` sends those three to it. The night's own tools find
+  them (laptop, 29 November 2026, seed 0x5eed, 4 threads): `dev/nightly.sh sweep tanh
+  1020/4096,1021/4096,1022/4096,1023/4096 0x5eed 256`, the high words of `[0.125, 2)`, exits 1 under
+  `dropCorrection` and `constantOffByOneUlp` (stopped at 100,000 mismatches) and 0 under
+  `dropKForcing`, whose one high word `0x3fc62e42` the sweep meets with three low words only, and
+  under the other two; `dev/nightly.sh fuzz tanh 30 0x5eed 256` under `dropKForcing` exits 1, its
+  mismatches at that high word.
+- **In the night a pull request after its port,** as pow was (#164): the port left it out of
+  `nightly.yml`'s `all` until the 256-job cap and the budget were re-read for a fourteenth
+  function ("The nightly sweep and fuzz", the entry on fourteen functions).
 - **No hard-case file.** Lefevre's list was not searched for tanh lines and CORE-MATH's lists
   were not read for it; the port follows the C operation by operation, so a hard case would only
   pin what the draws already check.
