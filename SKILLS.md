@@ -1357,27 +1357,31 @@ mnemonic); the other operations count the same at both widths.
     the levers below are the answer. The plan job at the defaults makes 26 sweep entries, 52 for Arm
     and 26 for the fuzz; 16 shards make 208 sweep entries, and 256 with `both`, exactly the cap, so
     a fourteenth function is refused there; 32 shards of all thirteen (416) are refused.
-  - **Fourteen functions: tanh joins (29 November 2026).** The first three scheduled nights of
-    thirteen are read (`bench/pool/pool.py cost
+  - **Fourteen functions: tanh joins (29 November 2026).** Three scheduled nights of thirteen, 26 to
+    28 November, are read (`bench/pool/pool.py cost
     bench/pool/nightly-cost-2026-11-26-to-2026-11-28.tsv`, runs 45780373708, 45964395257 and
     46122119954): 842 to 859 runner-minutes, 858 by the median, and spans of 69, 81 and 136 minutes.
-    The 136 is the shared pool's, not the night's: that run was created at 07:38 UTC, seven and a
-    half hours after its cron, and it never had more than 10 jobs running at once where the night
-    before held 15 to 16, so other repositories' jobs held the rest of the 20. tanh adds 8 jobs (2
-    sweep, 2 fuzz, 4 Arm); taken at sinh's cost, the function nearest it (both compute through
-    `Expm1.expm1Core`, with one arm each), 56 runner-minutes, a night is about 914. On the slots,
-    its 2 fuzz jobs of about 12.6 minutes add about 3 to the fuzz's span on 8 slots, its Arm jobs
-    (16 runner-minutes) about 3 to Arm's, which ended last on all three nights, and its sweep (12)
-    about 2: about 84 against the median's 81, under the budget's 90, on an estimate, and the first
-    nights with fourteen are the measurement. **The cap:** the plan job at the defaults makes 28
-    sweep entries, 56 for Arm and 28 for the fuzz; 16 shards make 224 sweep entries, and with `both`
-    272, past the 256 a matrix holds, so the plan job refuses that dispatch as it refuses 32 shards
-    (448), and nothing reaches GitHub. All fourteen at 16 shards with both arguments are two
-    dispatches, `pair-passes` 1 and then 2, of 224 jobs each (the concurrency group runs them one
-    after the other), which the refusal names, or one with `both` at 8 shards, 136. Splitting the
-    sweep and Arm matrices in two jobs each would keep the single dispatch but duplicate both jobs'
-    steps and give each half its own `max-parallel`, so the 20-job split (next entry) would have to
-    be redone; a dispatch of 16 shards with both arguments is not worth that.
+    The 136 is the shared pool's, not the night's: that night ran at most 12 of its jobs at once,
+    where the two before ran 19 and 17 (from the file's start and end times), so other repositories'
+    jobs held the rest of the 20; its proofs job, which starts with the matrices, ended 12 minutes
+    in, against under a minute on the other two. tanh adds 8 jobs (2 sweep, 2 fuzz, 4 Arm); taken at
+    sinh's cost, the function nearest it (both compute through `Expm1.expm1Core`, with one arm
+    each), 56 runner-minutes, a night is about 914. On the slots, its 2 fuzz jobs of about 12.6
+    minutes add about 3 to the fuzz's span on 8 slots, its Arm jobs (16 runner-minutes) about 3 to
+    Arm's, which ended last on all three nights, and its sweep (12) about 2: about 84 against the
+    median's 81, under the budget's 90, on an estimate, and the first nights with fourteen are the
+    measurement. **The cap:** the plan job at the defaults makes 28 sweep entries, 56 for Arm and 28
+    for the fuzz; 16 shards make 224 sweep entries, and with `both` 272, past the 256 a matrix
+    holds, so the plan job refuses that dispatch as it refuses 32 shards (448), and nothing reaches
+    GitHub. All fourteen at 16 shards with both arguments are two dispatches, which the refusal
+    names: `pair-passes` 1 (224 jobs), then `pair-passes` 2 with `functions=atan2,hypot,pow` (48)
+    and the first run's seed, `night` and `slice-night` from its replay line, so both arguments meet
+    the same stripes and slice. The second is dispatched once the first has finished: the `nightly`
+    concurrency group holds one pending run, and a newer run (a second dispatch, or the cron)
+    cancels the pending one. Or one dispatch with `both` at 8 shards, 136. Splitting the sweep and
+    Arm matrices in two jobs each would keep the single dispatch but duplicate both jobs' steps and
+    give each half its own `max-parallel`, so the 20-job split (next entry) would have to be redone;
+    one dispatch of 16 shards with both arguments is not worth that.
   - **Slots 6, 8 and 5, and the 20 jobs (21 November 2026).** The matrices' `max-parallel` is 6
     for the sweep, 8 for the fuzz and 5 for Arm: 19, and the proofs job makes 20, all of the free
     plan's jobs while the matrices are full. The plan job runs before them and the fault-caught
@@ -1561,7 +1565,9 @@ mnemonic); the other operations count the same at both widths.
   `dropCorrection` and `constantOffByOneUlp` (stopped at 100,000 mismatches) and 0 under
   `dropKForcing`, whose one high word `0x3fc62e42` the sweep meets with three low words only, and
   under the other two; `dev/nightly.sh fuzz tanh 30 0x5eed 256` under `dropKForcing` exits 1, its
-  mismatches at that high word.
+  mismatches at that high word, and so does `dev/nightly.sh fuzz tanh 5 0x1234` (the header's 5
+  seconds) at every species of the laptop, 128 to 512 bits and max. So of tanh's jobs only the fuzz
+  catches `dropKForcing`.
 - **In the night a pull request after its port,** as pow was (#164): the port left it out of
   `nightly.yml`'s `all` until the 256-job cap and the budget were re-read for a fourteenth
   function ("The nightly sweep and fuzz", the entry on fourteen functions).

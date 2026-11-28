@@ -51,7 +51,7 @@ when the logs are gone.
 | `nightly-cost-2026-11-03-to-2026-11-19.tsv` | every job of those nights, its times and runs |
 | `nightly-2026-11-22.tsv`, `nightly-cost-2026-11-22.tsv` | the same of 22 November: the scheduled night of eleven functions, run 44994568244 (`SKILLS.md`'s entries on twelve and on thirteen functions read it), and a dispatch of six, run 44999281363; 184 recording jobs, every one with a reading |
 | `nightly-2026-11-23.tsv`, `nightly-cost-2026-11-23.tsv` | the same of 23 November: the scheduled night of eleven functions, run 45131086418 (`SKILLS.md`'s entry on thirteen functions reads it); 88 recording jobs, every one with a reading |
-| `nightly-2026-11-26-to-2026-11-28.tsv`, `nightly-cost-2026-11-26-to-2026-11-28.tsv` | the same of 26 to 28 November: the first three scheduled nights of thirteen functions, runs 45780373708, 45964395257 and 46122119954 (`SKILLS.md`'s entry on fourteen functions reads them); 312 recording jobs, every one with a reading |
+| `nightly-2026-11-26-to-2026-11-28.tsv`, `nightly-cost-2026-11-26-to-2026-11-28.tsv` | the same of 26 to 28 November: three scheduled nights of thirteen functions (the fourth to sixth with pow), runs 45780373708, 45964395257 and 46122119954 (`SKILLS.md`'s entry on fourteen functions reads them); 312 recording jobs, every one with a reading |
 
 The columns: `date`, `run`, `job` and `name` say which job; `cpu` is `/proc/cpuinfo`'s model
 name (`-` on Arm, which has none); `cores`; `avx2`, `avx512f` and `avx512dq` are `yes` or `no`;
