@@ -49,7 +49,7 @@ public class TanhKindsBench {
   private static final VectorSpecies<Double> S = DoubleVector.SPECIES_256;
   private static final double TWO = 2.0;
 
-  @Param({"common", "below22", "small", "mid", "saturated", "mixed"})
+  @Param({"common", "oneinf", "mixed"})
   public String kind;
 
   private double[] in;
@@ -68,6 +68,12 @@ public class TanhKindsBench {
       double sign = r.nextBoolean() ? 1.0 : -1.0;
       switch (kind) {
         case "common" -> in[i] = r.nextDouble(-25.0, 25.0);
+        case "oneinf" -> {
+          in[i] = r.nextDouble(-25.0, 25.0);
+          if (i == 777) {
+            in[i] = Double.POSITIVE_INFINITY;
+          }
+        }
         case "below22" -> in[i] = r.nextDouble(-22.0, 22.0);
         case "small" -> in[i] = r.nextDouble(-1.0, 1.0);
         case "mid" -> in[i] = sign * r.nextDouble(1.0, 22.0);
@@ -151,6 +157,60 @@ public class TanhKindsBench {
       z = z.blend(Tanh.SATURATED, common.not());
       DoubleVector result = z.blend(z.neg(), negative);
       result = result.blend(x.mul(DoubleVector.broadcast(S, 1.0).add(x)), tiny);
+      result.intoArray(out, i);
+    }
+    return out;
+  }
+
+  /** The branch-free part of Tanh.tanh, as one method; the arms below add a branch to it. */
+  private static DoubleVector body(DoubleVector x, IntVector jx, IntVector ix) {
+    VectorMask<Double> ge1 = ix.compare(VectorOperators.GE, 0x3ff00000).cast(S);
+    DoubleVector ax = x.lanewise(VectorOperators.ABS);
+    DoubleVector t = Expm1.expm1Core(ax.mul(-TWO).blend(ax.mul(TWO), ge1));
+    VectorMask<Double> common = ix.compare(VectorOperators.LT, 0x40360000).cast(S);
+    VectorMask<Double> tiny = ix.compare(VectorOperators.LT, 0x3c800000).cast(S);
+    VectorMask<Double> negative = jx.compare(VectorOperators.LT, 0).cast(S);
+    DoubleVector q = t.neg().blend(TWO, ge1).div(t.add(TWO));
+    DoubleVector z = q.blend(DoubleVector.broadcast(S, 1.0).sub(q), ge1);
+    z = z.blend(Tanh.SATURATED, common.not());
+    DoubleVector result = z.blend(z.neg(), negative);
+    return result.blend(x.mul(DoubleVector.broadcast(S, 1.0).add(x)), tiny);
+  }
+
+  /** The body and the rare test, with a branch that holds no call and no lane operation. */
+  @Benchmark
+  public double[] branchOnly256() {
+    for (int i = 0; i < N; i += S.length()) {
+      DoubleVector x = DoubleVector.fromArray(S, in, i);
+      IntVector jx = Lanes.hiInt(x, Lanes.intSpecies(S));
+      IntVector ix = jx.and(0x7fffffff);
+      DoubleVector result = body(x, jx, ix);
+      VectorMask<Double> rare = ix.compare(VectorOperators.GE, 0x7ff00000).cast(S);
+      if (rare.anyTrue()) {
+        result = result.blend(DoubleVector.broadcast(S, Double.NaN), rare);
+      }
+      result.intoArray(out, i);
+    }
+    return out;
+  }
+
+  /** The body and the rare test, with only Tanh's while loop in the branch (no unrolled lanes). */
+  @Benchmark
+  public double[] loopOnly256() {
+    for (int i = 0; i < N; i += S.length()) {
+      DoubleVector x = DoubleVector.fromArray(S, in, i);
+      IntVector jx = Lanes.hiInt(x, Lanes.intSpecies(S));
+      IntVector ix = jx.and(0x7fffffff);
+      DoubleVector result = body(x, jx, ix);
+      VectorMask<Double> rare = ix.compare(VectorOperators.GE, 0x7ff00000).cast(S);
+      if (rare.anyTrue()) {
+        long rareLanes = rare.toLong();
+        while (rareLanes != 0) {
+          int lane = Long.numberOfTrailingZeros(rareLanes);
+          rareLanes &= rareLanes - 1;
+          result = result.withLane(lane, StrictMath.tanh(x.lane(lane)));
+        }
+      }
       result.intoArray(out, i);
     }
     return out;
