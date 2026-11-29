@@ -251,7 +251,11 @@ result belongs here too, since it stops the next port re-trying a settled questi
 - **The model is L13's.** `ProofsTest.l13SinhShapedBlendIsTheCsBranch` checks the proven form,
   `l13FalseHingesAreCaught` checks that each hinge made false fails it (by lanes differing,
   through `assertRefuted`, not by a bad input), and `l13InputsAreNotVacuous` that the inputs reach
-  what the lemma says they survive. Which class the test goes in is in `PROOFS.md`'s header.
+  what the lemma says they survive. Where the hinge tests live is in `PROOFS.md`'s header.
+  `assertRefuted` is `private` to `ProofsTest`: a hinge test in another class (`PowTest`,
+  `HypotTest`, `TanhTest`, `Log1pTest`) needs its own copy, three lines: `assertThrows` of an
+  `AssertionFailedError`, and that its message contains `" differ"`, which `Oracle`'s reports
+  say when lanes differ.
 - **The harness.** A vector check is `@ParameterizedTest @EnumSource(VectorWidth.class)` and
   takes `width.species()`: 128, 256 and 512 bits and the preferred species, a width the host
   lacks skipped. `Oracle.assertUnary(name, species, function, oracle, xs)` compares by raw bits;
@@ -261,10 +265,19 @@ result belongs here too, since it stops the next port re-trying a settled questi
   lanes that hold one. `Inputs.around(threshold, ulps)` gives a hinge's boundary and its
   neighbours; `specials`, `sampled`, `uniform`, `magnitudes`, `concat` and `cross` (pairs) the
   rest. `Lanes.absBits(Lanes.bits(v))` is `|x|`'s bits, for a word compare.
-- **Warm it before claiming anything of compiled code.** A check run once runs mostly in the
-  interpreter and C1. Loop it (#197's L24 NaN test runs 2000 passes) and say that the tier is not
-  checked, or run it in a JVM per JIT mode, as `HypotTest.runInJvm` does for L22 and
-  `TanhTest` for its gate. #197's review found a cold one.
+- **Show the tier before claiming anything of compiled code.** A vector check run in the test JVM
+  through `Oracle` (every `ProofsTest` vector check, `l13SinhShapedBlendIsTheCsBranch` among them)
+  is not shown to run C2's code: `Oracle` applies the function once per vector through a lambda
+  shared by many call sites, nothing checks the tier it reached, and in the interpreter or C1
+  `jdk.incubator.vector` takes its Java fallback, not the vector instructions. Looping it does not
+  check the tier either. When a claim rests on compiled code (a NaN's payload through a vector
+  `add`, say), run the check in a JVM per JIT mode, as
+  `HypotTest.nanLanesAreStrictMathInEveryJitMode` does for L22: a child per mode and per width by
+  `HypotTest.runInJvm`, 15,000 unchecked calls under `-Xbatch` in the compiled modes, and
+  `HypotTest.compiledAtCheck` reading `-XX:+PrintCompilation`'s log to require the method compiled
+  at the mode's tier through the checked pass. `TanhTest` and `PowTest` run their scalar gates in a
+  JVM per mode the same way (`scalarTranscriptionIsStrictMathInEveryJitMode`). Otherwise say in the
+  lemma that the tier is not checked.
 - **Run it alone** with a quoted filter: `mvn -B -Dtest='ProofsTest#l13*' test`.
 
 ## The assembly check
