@@ -1579,7 +1579,13 @@ mnemonic); the other operations count the same at both widths.
   The infinities and NaNs, the C's first branch (`one/x+-one`), are finished by `StrictMath.tanh`:
   computing them in the vector would make a kept `NaN` in the vector, whose payload IEEE leaves
   open, and need an observation like hypot's L22. CI's `bench/alloc-check.py` holds
-  `TanhBenchmark`'s rows; no results file reads them yet.
+  `TanhBenchmark`'s rows; `tanh-epyc7763-2026-11-29.txt` and
+  `tanh-epyc9v45-2026-11-29.txt` read them.
+- **On AVX2 the vector arm does not beat the scalar loop on common data.** The EPYC 7763 reads
+  `StrictMath` over `tanh` at 0.95x to 0.96x on common data (about 1.05 times the time) and 1.32x
+  to 1.34x on mixed data, in a run and its re-run, at 256 bits, at the preferred species and at
+  `SPECIES_MAX`; the EPYC 9V45 (AVX-512), one run, reads 3.00x and 1.78x at the preferred species.
+  The cause is not established here, and no document should say `tanh` is faster on AVX2.
 - **The 22 is not tight, and the split's word barely matters.** From about 19.06 (the double
   `TanhTest.firstSaturated` finds) the second form rounds to 1, so moving line 67's 22 to 20
   changed none of 2^22 draws of `[16, 22)`; moved to 16 it changed 2141980, which is
