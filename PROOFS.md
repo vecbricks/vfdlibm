@@ -1449,7 +1449,8 @@ where `ix >= 0x3ff00000` and `n = -t` below it, then `one - q` on the lanes from
 
 - **H1, the domain.** Any double `x`, with `ix = __HI(x)&0x7fffffff` as line 58 computes it. The
   lemma speaks of the lanes of `0x3c800000 <= ix < 0x40360000`; on every other lane `t` and `q`
-  are computed and not kept (the tiny return, the saturated constant, the per-lane finish), which
+  are computed and not kept (the tiny return, the saturated constant, the non-finite blends of L24
+  (c)), which
   is L13's H3.
 - **H2, the tiny word (T1).** `Tanh.HX_TINY` is `0x3c800000`, `2^-55`, line 68's literal, and
   `Tanh.HX_TINY + 0x00100000 == Expm1.HX_TINY`, `0x3c900000`, `2^-54`, s_expm1.c's tiny word

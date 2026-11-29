@@ -71,7 +71,7 @@ of the trigonometric ones (`__ieee754_rem_pio2`, `__kernel_rem_pio2`) stays a pe
 Varka's row 357b, which brings the vectorized `sinh`, `cosh` and `tanh` back with this library as
 their reference and test oracle: `VFdlibm.tanh`, from `s_tanh.c` (fetched from netlib then,
 `reference/fdlibm-5.3/SOURCES.md`), computing through `expm1`'s common path on `+-2|x|` below 22
-and every finite lane in the vector, the infinities and NaNs finished per lane. It matches
+and every lane in the vector, the infinities and NaNs blended in (PROOFS.md, L24 (c)). It matches
 `StrictMath.tanh`, which is the contract, and not `Math.tanh` on x86.
 
 ## 4. Testing

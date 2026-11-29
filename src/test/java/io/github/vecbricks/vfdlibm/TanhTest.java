@@ -11,8 +11,8 @@ package io.github.vecbricks.vfdlibm;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
@@ -216,12 +216,12 @@ class TanhTest {
 
   /**
    * One vector for every subset of a vector's lanes, the subset's lanes rare (an infinity or a
-   * NaN, the lanes finished per lane) and the others common, the subsets as {@link
-   * ExpTest#rareLaneSubsets} lists them: exactly one rare lane at each position, every lane rare,
-   * and every mix between. The finish walks the rare mask's set bits, so a lane it skipped or
-   * visited twice shows here. The rare inputs cycle through both infinities and NaNs of both
-   * signs, quiet and signalling; the common lanes include both zeros, a tiny lane, a subnormal,
-   * saturated lanes of both signs and the largest double.
+   * NaN, the lanes the blends of lines 61-63 compute) and the others common, the subsets as
+   * {@link ExpTest#rareLaneSubsets} lists them: exactly one rare lane at each position, every
+   * lane rare, and every mix between. A lane the blend mask skipped or took twice shows here.
+   * The rare inputs cycle through both infinities and NaNs of both signs, quiet and signalling;
+   * the common lanes include both zeros, a tiny lane, a subnormal, saturated lanes of both
+   * signs and the largest double.
    */
   static double[] everySubsetOfLanesRare(int lanes) {
     double[] rare = {
