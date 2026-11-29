@@ -1596,9 +1596,9 @@ mnemonic); the other operations count the same at both widths.
   on the Arm host (`tanh-pair-neoversen2-2026-11-29.txt`: the common rows 6% slower, under the
   pair's 10%, and the mixed rows 11.6% faster), the full-width AVX-512 EPYC 9V45
   (`tanh-pair-epyc9v45-2026-11-29.txt`: the mixed rows 15% to 17% faster, the common rows 6%
-  faster, under 10%), and again on the code that is merged (`tanh-pair-final-epyc7763-2026-11-29.txt`
-  and `tanh-pair-final-neoversen2-2026-11-29.txt`: the same readings to within 0.1 points); the
-  Xeons' pairs are for their own files.
+  faster, under 10%), and again on the code that is merged
+  (`tanh-pair-final-epyc7763-2026-11-29.txt` and `tanh-pair-final-neoversen2-2026-11-29.txt`: the
+  same readings to within 0.1 points); the Xeons' pairs are for their own files.
   The cause was not C2 choosing other code: diagnostic runs on a branch that was never merged
   (issue 202 holds them, not as committed results, so their figures are not quoted here) found the
   slow and the fast compile to be the same machine code, and the speed to depend on where the
