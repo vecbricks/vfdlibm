@@ -1589,16 +1589,20 @@ mnemonic); the other operations count the same at both widths.
 - **A rare branch with a call in it, never taken, held the AVX2 arm at the scalar loop's speed.**
   `tanh-epyc7763-2026-11-29.txt` reads `StrictMath` over the arm at 0.95x to 0.96x on common data
   and 1.32x to 1.34x on mixed data, where the AVX-512 host reads 3.00x and 1.78x
-  (`tanh-epyc9v45-2026-11-29.txt`). Diagnostic variants of the arm (the body without the finish, a
-  branch with no call, a branch with only the lane loop; on a branch that was never merged) put the
-  cost in the never-taken block with the calls in it: with one infinity in 1024 inputs, so that
-  the branch had been taken once, the same arm was fast. The compiled code had the same vector
-  operations and no more spill moves, and why C2 compiled it slower is not known (Varka's
-  `sql/varka/skills/the-jit.md`, "A bimodal kernel is usually the register allocator", describes a
-  bimodal kernel of the same AVX2 shape, which this one resembles). So the non-finite lanes are
-  blends now, with no call in the body, as hypot's are since 0.3.1. A benchmark whose data has no
-  rare lane reads a rare branch that was never taken, which is what a caller without infinities
-  or NaNs has, so the `common` rows are the ones to read first.
+  (`tanh-epyc9v45-2026-11-29.txt`). The cause was not C2's choice of code: diagnostic variants of
+  the arm (on a branch that was never merged) and C2's own dumps showed the slow and the fast
+  compile to be the same machine code, and the same kernel called from different stack depths
+  took twice as long in narrow windows of position that recur every 4 KB of stack, in the same
+  pattern in three JVM builds shifted by a constant per build. A frame change (a taken rare
+  branch, another call layer, the blends below) moves the kernel in or out of a window. What the
+  CPU does in a window is not settled, and issue 202 holds the evidence and the plan to report it.
+  Taking the call out of the body is what moved `tanh` out of it, and the pair files read the
+  result: `tanh-pair-epyc7763-2026-11-29.txt` has the common rows 64% faster and the mixed rows
+  unchanged; `tanh-pair-neoversen2-2026-11-29.txt` has the common rows 6% slower (under the
+  pair's 10%) and the mixed rows 11.6% faster. A benchmark whose data has no rare lane reads a
+  rare branch that was never taken, which is what a caller without infinities or NaNs has, so the
+  `common` rows are the ones to read first, and a result of this kind is a lottery of frame
+  position that a different JVM build can flip.
 - **The 22 is not tight, and the split's word barely matters.** From about 19.06 (the double
   `TanhTest.firstSaturated` finds) the second form rounds to 1, so moving line 67's 22 to 20
   changed none of 2^22 draws of `[16, 22)`; moved to 16 it changed 2141980, which is
