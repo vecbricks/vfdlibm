@@ -234,8 +234,9 @@ and every lane in the vector, the infinities and NaNs blended in (PROOFS.md, L24
   with a third arm that blends the rare paths only when a vector holds a rare lane; `Expm1Benchmark`
   has the same three arms for `expm1`, `SinhBenchmark` one for `sinh`, `CoshBenchmark` two for
   `cosh`, `AsinBenchmark` one for `asin`, `AtanBenchmark` one for `atan`, `AcosBenchmark` one for
-  `acos`, `TanhBenchmark` one for `tanh` (`tanh-epyc7763-2026-11-29.txt` and
-  `tanh-epyc9v45-2026-11-29.txt` read it), `Atan2Benchmark` two for
+  `acos`, `TanhBenchmark` one for `tanh` (the `tanh-<host>-2026-11-29.txt` files read
+  the arm as it was before its non-finite lanes became blends, and the `tanh-pair-*` files compare it
+  with the present one; the files of the present arm are for the 0.3.2 benchmark pass), `Atan2Benchmark` two for
   `atan2` (the blended and the guarded arm, over two arrays) and `HypotBenchmark` one for `hypot`
   (over two arrays; its rows are `blended*` now, and the files below name the older code's
   `finish*` rows; `hypot-epyc7763-2026-11-23.txt` reads it before
