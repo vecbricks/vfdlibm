@@ -1287,6 +1287,8 @@ argument. Where its text is not the C's:
   same high word.
 - The lanes of `|x| >= 22`, the infinities and the NaNs, which the C answers with `exp`, are
   finished per lane by `StrictMath.sinh`, which is the C: no computation of the port is in them.
+  Varka's form of those lanes, its ranges from 22 up (the window below the overflow threshold
+  among them) and its `x+x` computed in the vector, is L24's, "for Varka's form".
 
 **What it rests on.** The `expm1` of line 64 is `Expm1.expm1Core(|x|)`: expm1's own body, the same
 lines, with the rare paths and the rare-lane finish left out. So the lemmas of expm1 hold for
@@ -1351,7 +1353,9 @@ not the C's:
   sizing, not a result proven here, and nothing relies on it. Other compares may also move
   without changing a result, and no test claims to catch those.
 - The lanes from `0x40862E42` up, the infinities and the NaNs are finished per lane by
-  `StrictMath.cosh`, which is the C.
+  `StrictMath.cosh`, which is the C. Varka's form of
+  those lanes, its ranges from 22 up and its `x*x` computed in the vector, is L24's, "for
+  Varka's form".
 
 **What it rests on.** The `exp` of lines 71 and 76 is `Exp.expCore(|x|)`: exp's own body, the
 same lines, with the rare paths and the rare-lane finish left out, which is `StrictMath.exp` in
@@ -1395,8 +1399,9 @@ else its text is not the C's:
   the C returns them before line 81.
 - The lanes of `ix >= 0x7ff00000`, the infinities and the NaNs (lines 61-63), are finished per lane
   by `StrictMath.tanh`, which is the C, as sinh finishes its own: no computation of the port is in
-  them, and so no kept lane is a `NaN` made in the vector, and L13's exception for a `NaN`'s
-  payload does not arise.
+  them, and so no kept lane of `vfdlibm`'s own port is a `NaN` made in the vector, and L13's
+  exception for a `NaN`'s payload does not arise there.
+  Varka computes `one/x+one` and `one/x-one` in the vector instead: L24 (c), "for Varka's form".
 
 **L13 for tanh.** H1 (selection) holds: every mask is the C's compare on the same `ix` (`ix <
 0x40360000`, `ix < 0x3c800000`, `ix >= 0x3ff00000`, `ix >= 0x7ff00000`) or on `jx` (`jx < 0`),
@@ -1496,6 +1501,104 @@ tests above, and (b) is the selection of L13. The files of L10 and L11 and of ex
 their steps for tanh's `expm1` as they stand, `expm1Core` being the same body. Informal here:
 that the port's blends take each form on exactly the C's lanes, and that it computes these steps,
 the code's text.
+
+### L24. sinh's and cosh's ranges from 22 up in the vector, as Varka emits them, and the three functions' non-finite lanes
+
+**Statement.** (a) *The window.* For any double `x`, with `ix` and `lx` the C's words of `|x|` (the
+high word with the sign cleared, and the low word, which e_sinh.c line 74 and e_cosh.c line 80-81
+read as an `unsigned`), `ix < 0x408633CE || (ix == 0x408633ce && lx <= 0x8fb9f87d)` holds exactly
+when the bits of `|x|`, a signed 64-bit integer, are at most `0x408633CE_8FB9F87D`. (b) *One
+`exp`.* The `exp` of lines 70 and 75 of e_sinh.c and of lines 71, 76 and 82 of e_cosh.c is one
+call on an operand picked under a mask, `fabs(x)` below `0x40862E42` and `half*fabs(x)` from it,
+and answers `StrictMath.exp` of that operand. (c) *Observed, not proven.* The non-finite lanes'
+`x+x` (sinh, line 56), `x*x` (cosh, line 59) and `one/x+one` and `one/x-one` (tanh, lines 62 and
+63) computed in the vector return the bits `StrictMath` returns on the NaNs and the infinities,
+NaN payload and sign included.
+This is for Varka's form: `vfdlibm`'s own `Sinh`, `Cosh` and `Tanh` finish those lanes per lane
+with `StrictMath` and compute none of (b) or (c).
+
+**Hypotheses.** H1: `x` is any double. H2: the words are the C's: `ix = __HI(x)&0x7fffffff`, and
+`lx` the low word of `x` (`*(((*(unsigned*)&one)>>29) + (unsigned*)&x)` reads word 0 of `one` (its
+low word on a little-endian host, high on a big-endian one) shifted to an offset of 0 or 1 that
+lands on the low word of `x` either way), taken as unsigned by the cast on the right-hand side. H3
+(for (b)): the lane's operand is picked by the C's own compare, `ix < 0x40862E42`, as L13's H1;
+the later operations (`h*w`, then `t*w`; `half*t`, `t*w`) are the C's in the C's order (L13's
+H2), and `exp`'s arm is `StrictMath.exp` on every lane (`ExpTest`'s tie).
+
+**Proof.** (a) The bits of `|x|` are `ix * 2^32 + lx` with `0 <= ix < 2^31` and `0 <= lx <
+2^32`, since the sign is bit 63 and the high word holds the other 31 bits above the 32 of the
+low. So the order of these integers is the lexicographic order of `(ix, lx)`, and they are
+non-negative, so the signed order is the unsigned one (and a NaN's sign, which is cleared, cannot
+make one negative: L3). Let `T = 0x408633CE * 2^32 + 0x8fb9f87d`. If `ix < 0x408633CE` the bits are
+at most `(ix+1) * 2^32 - 1`, below `0x408633CE * 2^32` and so below `T`: both sides hold. If `ix
+== 0x408633CE` the bits are `0x408633CE * 2^32 + lx` and are at most `T` exactly when `lx <=
+0x8fb9f87d` as integers of `[0, 2^32)`, which is the C's `unsigned` compare. If `ix >
+0x408633CE` the bits are at least `0x408633CF * 2^32`, above `T`: neither side holds (this
+includes every infinity and NaN, whose `ix` is `0x7ff00000` or more). So the C's test and the
+one compare answer alike on every double. *False-hinge control:* if `lx` were compared as a signed
+`int`, `0x8fb9f87d` is negative as one (`-0x70460783`), and at `ix == 0x408633ce` every `lx` below
+`2^31` is non-negative and so not at most it: the form answers "outside" where the C answers
+"inside", for all `2^31` such `lx`. `l24WindowIsOneCompare` builds that form as a vector compare
+(the two int halves in long lanes, `lx` sign-extended) and asserts, lane by lane in the same loop,
+that it disagrees with the C's test exactly there, so the check would fail for it.
+(b) Take the lanes where the C calls `exp`. Below `0x40862E42` it passes `fabs(x)` (e_sinh.c line
+70, from 22; e_cosh.c line 76, from 22, and line 71 from `0.5*ln2` to 22); from `0x40862E42` up
+and inside the window it passes `0.5*fabs(x)` and `half*fabs(x)` (lines 75 and 82), the same
+double `0.5` and one exact product (R4: `|x| >= 709`, and halving a normal double changes its
+exponent and nothing else). On the lanes where the C calls no `exp` (sinh below 22, cosh below
+`0.5*ln2`) the operand is whatever the blend gives and its value is discarded (L13's H3). An operand blend under the
+compare `ix < 0x40862E42` returns, lane by lane, the operand of the branch the C takes
+(L13 H1, H2 and H4), so one call of `exp` on it is the C's call on that lane, and by H3 answers
+what `StrictMath.exp` answers. The lanes outside the window are not kept (the C returns `x*shuge`
+or `huge*huge` there, which Varka blends over), and the values `exp` takes on a discarded lane
+are values and nothing else (L13's H3).
+(c) is observed.
+
+**What is observed, not proven (c).** IEEE 754 and the JLS leave a NaN result's payload and sign
+open (R4's note), as in L22 (c), so the vector `add`, `mul` and `div` of `jdk.incubator.vector`
+are held here only to the bits `StrictMath` returns on the same input. `l24NanLanesInEveryJitMode`
+observed on 29 November 2026 (JDK 25, x86-64 with AVX-512, a JVM per width, 128, 256 and 512
+bits, and per JIT mode: interpreter, C1 only, C2 only and tiered) that the eight bit patterns
+below and the two infinities, each in every lane position (asserted per width), give
+`StrictMath`'s bits by raw comparison for all three functions (tanh's form picked by `x`'s sign
+as the C picks it, `one/x+one` for `jx >= 0`). In the compiled modes the compile log showed each
+form's method compiled at the mode's tier before the checked pass and not thrown away during it,
+as `HypotTest.nanLanesAreStrictMathInEveryJitMode` checks hypot's. Which instructions C2 emitted
+for the forms is not checked, and no AVX2 host and no Arm host was run here (CI's rows run the
+same test with their own widths). In `x+x` and `x*x` the two operands are one NaN, so no
+choice between two payloads arises; `one/x +- one` has one NaN operand. What would break (c) is a
+vector `add`, `mul` or `div` that returns a canonical NaN or another payload: Varka's fixed
+vectors hold the eight patterns on its emitted kernels.
+
+**Test.** `ProofsTest`, at 128, 256, 512 bits and the preferred species unless said otherwise:
+
+- `l24WindowIsOneCompare`, (a): the C's two-word test against one signed compare,
+  `abs(bits) <= 0x408633CE_8FB9F87DL`, on the 64 doubles each side of `0x408633CE_8FB9F87D`, of
+  `0x408633CE_00000000` and of `0x408633CF_00000000`, both signs; it requires lanes both inside
+  and outside, and the last double inside and the first outside at the first word. In the same
+  loop, the false hinge as a vector compare (`lx` sign-extended in long lanes) must disagree with
+  the C's test exactly at `ix == 0x408633ce` with `lx` below `2^31`, on at least one lane, and
+  nowhere else.
+- `l24OneExpIsTheCs`, (b): one `VFdlibm.exp` on the operand blend (`fabs(x)` below
+  `0x40862E42`, `0.5*fabs(x)` from it, under one compare of `|x|`'s bits), then the C's
+  operations blended under the same compare, against `StrictMath.sinh` from 22 and
+  `StrictMath.cosh` from `0.5*ln2` (cosh's line 71-72 form below 22 included) to the window's
+  end, both signs, by raw bits: the 64 doubles each side of 22, `0.5*ln2`, `0x40862E42_00000000`,
+  `exp`'s overflow at `0x40862E42_FEFA39EF`, `0x40862E43_00000000` and the window's end, and
+  4096 drawn between. Its planted false hinges, the compare as `ix <= 0x40862E42` and the
+  operand's `0.5` dropped, each fail by lanes differing.
+- `l24NanLanesOfTheVectorForms`, (c) in the test JVM, and `l24NanLanesInEveryJitMode`, (c) in a
+  JVM per JIT mode and per width the host has, the parent's width options passed on:
+  `x.add(x)`, `x.mul(x)`, and `ONE / x + ONE` and `ONE / x - ONE` selected by `x`'s sign, over
+  the eight patterns `0x7ff8000000000000L`, `0xfff8000000000000L`, `0x7ff8000000000001L`,
+  `0xfff800000000beefL`, `0x7ff0000000000001L`, `0xfff0000000000001L`, `0x7fffffffffffffffL`
+  and `0xffffffffffffffffL`, and the two infinities, each asserted to sit in every lane, against
+  `StrictMath.sinh`, `StrictMath.cosh` and `StrictMath.tanh` by raw bits. In the compiled modes
+  the child makes 15,000 unchecked calls of each form under `-Xbatch` first, and its compile log
+  must show each form compiled at the mode's tier through the checked pass.
+
+**Encoding.** None, as L22: (a) is an order of bits, checked on the doubles around its words, (b)
+is L13's selection, and (c) is observation.
 
 ## asin (`Asin.java`, from `e_asin.c`)
 
