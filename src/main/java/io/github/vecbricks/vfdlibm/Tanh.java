@@ -56,8 +56,9 @@ import jdk.incubator.vector.VectorSpecies;
  *
  * <p>The C's first branch, an infinity or a NaN ({@code ix >= 0x7ff00000}), returns {@code
  * one/x+one} for {@code jx >= 0} and {@code one/x-one} below; the port computes it in the vector
- * as blends, with no call per lane ({@code PROOFS.md}, L24 (c), whose NaN lanes rest on an
- * observation). Every lane, the saturated and the non-finite ones included, is computed in the
+ * as blends, with no call per lane ({@code PROOFS.md}, L24 (c)); a NaN lane is its input's bits with
+ * the quiet bit set, by integer operations, which is what {@code StrictMath.tanh} returns (observed
+ * by a test, not proven). Every lane, the saturated and the non-finite ones included, is computed in the
  * vector.
  *
  * <p>The C's {@code int} words stay in int lanes, as in {@code Sinh}: {@code jx} is the high
@@ -78,6 +79,8 @@ final class Tanh {
   static final double SATURATED = ONE - TINY;
 
   // The high words s_tanh.c compares ix against.
+  /** The quiet bit of a double NaN: the bit that {@code StrictMath.tanh} sets in a NaN it returns. */
+  static final long QUIET_BIT = 0x0008000000000000L;
   /** {@code ix >= 0x7ff00000}: an infinity or a NaN, the lanes of lines 61-63 (L24 (c)). */
   static final int HX_NON_FINITE = 0x7ff00000;
   /** {@code |x| < 22}: the lanes of the expm1 forms and the tiny return (line 67). */
@@ -128,7 +131,7 @@ final class Tanh {
    */
   private static final boolean DROPPING_NON_FINITE_SIGN = Faults.is(NON_FINITE_SIGN_DROPPED);
   /**
-   * A NaN lane returns the canonical NaN instead of the NaN {@code one/x+-one} makes from it: the
+   * A NaN lane returns the canonical NaN instead of its input's bits with the quiet bit set: the
    * payload and the sign of a NaN input are lost (every NaN lane with a payload or a sign changes).
    */
   private static final boolean CANONICAL_NAN = Faults.is(NON_FINITE_NAN_CANONICAL);
@@ -173,15 +176,18 @@ final class Tanh {
     // Lines 61-63, the infinities and NaNs (ix >= 0x7ff00000): one/x+one for jx >= 0, one/x-one
     // below, as blends in the vector, with no call per lane and no per-lane step (PROOFS.md, L24
     // (c)). They are blended last: the C returns on them before any other line, and no other
-    // lane's value depends on them. Every lane of a vector is computed here.
+    // lane's value depends on them. Every lane of a vector is computed here. The infinities'
+    // quotient and sum are exact. A NaN lane is not computed by floating point at all: its result
+    // is x's bits with the quiet bit set, by integer operations, which is the NaN that
+    // StrictMath.tanh returns (TanhTest.strictMathQuietsEveryNaN checks it), so what a vector
+    // divide or add does with a NaN's payload and sign never matters.
     VectorMask<Double> nonFinite = ix.compare(VectorOperators.GE, HX_NON_FINITE).cast(species);
     DoubleVector inverse = DoubleVector.broadcast(species, ONE).div(x);
     DoubleVector plus = inverse.add(ONE);
     DoubleVector special = plus.blend(DROPPING_NON_FINITE_SIGN ? plus : inverse.sub(ONE), negative);
-    if (CANONICAL_NAN) {
-      special = special.blend(DoubleVector.broadcast(species, Double.NaN),
-          x.test(VectorOperators.IS_NAN));
-    }
+    DoubleVector quieted = CANONICAL_NAN ? DoubleVector.broadcast(species, Double.NaN)
+        : x.reinterpretAsLongs().or(QUIET_BIT).reinterpretAsDoubles();
+    special = special.blend(quieted, x.test(VectorOperators.IS_NAN));
     result = result.blend(special, nonFinite);
     if (live != null) {
       result = x.blend(result, live);

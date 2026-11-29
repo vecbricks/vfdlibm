@@ -494,6 +494,35 @@ class TanhTest {
     return xs;
   }
 
+  /**
+   * The oracle fact the NaN lanes rest on (L24 (c)): {@code StrictMath.tanh} of a NaN is its bits
+   * with the quiet bit set, for every NaN pattern, quiet or signalling, of both signs, and for
+   * random payloads.
+   */
+  @Test
+  void strictMathQuietsEveryNaN() {
+    java.util.SplittableRandom random = new java.util.SplittableRandom(24L);
+    java.util.ArrayList<Long> bits = new java.util.ArrayList<>();
+    for (long pattern : nonFinitePatterns()) {
+      bits.add(pattern);
+    }
+    for (int i = 0; i < 20_000; i++) {
+      long payload = random.nextLong() & 0x000fffffffffffffL;
+      if (payload != 0) {
+        bits.add((random.nextBoolean() ? 0x8000000000000000L : 0L) | 0x7ff0000000000000L | payload);
+      }
+    }
+    for (long b : bits) {
+      double x = Double.longBitsToDouble(b);
+      if (!Double.isNaN(x)) {
+        continue;
+      }
+      assertEquals(Long.toHexString(b | Tanh.QUIET_BIT),
+          Long.toHexString(Double.doubleToRawLongBits(StrictMath.tanh(x))),
+          "StrictMath.tanh of the NaN " + Long.toHexString(b));
+    }
+  }
+
   /** Both infinities, and NaNs of both signs, quiet and signalling, with several payloads. */
   static long[] nonFinitePatterns() {
     return new long[] {

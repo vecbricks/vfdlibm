@@ -1414,16 +1414,20 @@ else its text is not the C's:
   on common data on an AVX2 host (`bench/results/tanh-epyc7763-2026-11-29.txt`), the pair files
   read the speed moved with this change, and what makes the old arm slow there is open (issue 202).
   Their infinities are exact (R4: `one/inf` is `0` of the sign of `x`, and `0+one`, `-0-one` are
-  `1` and `-1`), and their NaNs are **L24 (c)**'s observation, which now holds for `vfdlibm`'s own
-  port too: a NaN made in the vector, whose payload and sign IEEE leaves open, and which
-  `TanhTest.nonFiniteLanesAreStrictMathInEveryJitMode` checks against `StrictMath.tanh` in every
-  JIT mode and at every width the host has.
+  `1` and `-1`). Their NaNs are not made by floating point: the port returns `x`'s bits with the
+  quiet bit set (`0x0008000000000000`), by integer operations (an `or` on the lane's long), so the
+  payload and sign of the vector unit's NaN never matter, and what is proven is that the port
+  equals `x | quietBit` on a NaN lane. That `StrictMath.tanh` returns that is **observed**, not
+  proven (the C's `one/x+one` of a NaN is the hardware's, which IEEE leaves open): it is
+  `TanhTest.strictMathQuietsEveryNaN`'s check, over the quiet and signalling NaNs of both signs
+  with payloads, and `TanhTest.nonFiniteLanesAreStrictMathInEveryJitMode` checks the lanes in
+  every JIT mode and at every width the host has.
 
 **L13 for tanh.** H1 (selection) holds: every mask is the C's compare on the same `ix` (`ix <
 0x40360000`, `ix < 0x3c800000`, `ix >= 0x3ff00000`, `ix >= 0x7ff00000`) or on `jx` (`jx < 0`),
-nested as the C nests them (the tiny return and the non-finite lanes blended last). L13's exception
-for the payload and sign of a NaN made in the vector applies to the non-finite lanes, and is covered
-by **L24 (c)**'s observation.
+nested as the C nests them (the tiny return and the non-finite lanes blended last). A NaN lane
+is not made in the vector by floating point, so L13's exception for the payload and sign of a NaN
+does not apply to it; the only observation left is the oracle's (above).
 H2 (operands) holds for the two operand blends of L23, and every other operation is the C's in
 its order. H3 (totality) holds: IEEE operations on doubles, compares, int lane bit operations,
 reinterpretations and blends, no integer division and no indexed load, so the values a discarded
