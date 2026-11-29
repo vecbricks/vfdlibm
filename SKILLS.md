@@ -658,8 +658,9 @@ mnemonic); the other operations count the same at both widths.
   `tanh`, `bench/results/*-neoversen2-2026-11-29.txt`, a run and its re-run each, agreeing within
   0.4%) read, for `StrictMath` over the default arm at 128 bits, `exp` 2.61x common and 1.89x mixed,
   `hypot` 0.70x and 0.80x, `tanh` 1.14x and 0.90x (`tanh` as it was before its non-finite lanes
-  became blends; the pair file `tanh-pair-neoversen2-2026-11-29.txt` reads the blends against it):
-  the vector arms of `hypot` and that `tanh` do not beat the scalar loop on mixed data, and
+  became blends; the pair file `tanh-pair-neoversen2-2026-11-29.txt` reads the blends against it, and the
+  blends read 1.07x and 1.00x of the scalar loop on common and mixed data): the vector arms of
+  `hypot` and `tanh` do not beat the scalar loop on mixed data, and
   `hypot`'s does not on common data either; the files do not say why.
   Whether the ports' arms should differ on Arm waits for host runs.
 - **The EPYC 9V74 is not a host: its runners expose no AVX-512.** The three GitHub 9V74 VMs that
@@ -1590,22 +1591,25 @@ mnemonic); the other operations count the same at both widths.
 - **A rare branch with a call in it, never taken, held the AVX2 arm at the scalar loop's speed.**
   `tanh-epyc7763-2026-11-29.txt` reads `StrictMath` over the arm at 0.95x to 0.96x on common data
   and 1.32x to 1.34x on mixed data, where the AVX-512 host reads 3.00x and 1.78x
-  (`tanh-epyc9v45-2026-11-29.txt`). Taking the call out of the body, so that the non-finite lanes
-  are blends, is what moved `tanh` out of it: the pair files read one pair each on the EPYC 7763
-  (`tanh-pair-epyc7763-2026-11-29.txt`: the common rows 64% faster, the mixed rows unchanged) and
-  on the Arm host (`tanh-pair-neoversen2-2026-11-29.txt`: the common rows 6% slower, under the
-  pair's 10%, and the mixed rows 11.6% faster), the full-width AVX-512 EPYC 9V45
-  (`tanh-pair-epyc9v45-2026-11-29.txt`: the mixed rows 15% to 17% faster, the common rows 6%
-  faster, under 10%), and again on the code that is merged
+  (`tanh-epyc9v45-2026-11-29.txt`). The non-finite lanes are blends now, with no call in the body,
+  and the speed moved with that change: the pair files read one pair each on the EPYC 7763
+  (`tanh-pair-epyc7763-2026-11-29.txt`: the common rows 64% faster, the mixed rows within noise);
+  on the Arm host (`tanh-pair-neoversen2-2026-11-29.txt`: the common rows 6% slower and the mixed
+  rows 11.6% faster; the present arm reads 1.07x of the scalar loop on common data and 1.00x on
+  mixed data, so it does not beat the scalar loop on mixed data there); on the full-width AVX-512
+  EPYC 9V45 (`tanh-pair-epyc9v45-2026-11-29.txt`: the mixed rows 15% to 17% faster, the common
+  rows under the pair's 10% either way, no direction); and again on the code that is merged
   (`tanh-pair-final-epyc7763-2026-11-29.txt` and `tanh-pair-final-neoversen2-2026-11-29.txt`: the
-  same readings to within 0.1 points); the Xeons' pairs are for their own files.
-  The cause was not C2 choosing other code: diagnostic runs on a branch that was never merged
-  (issue 202 holds them, not as committed results, so their figures are not quoted here) found the
-  slow and the fast compile to be the same machine code, and the speed to depend on where the
-  compiled frame sits on the stack, which a change of frame moves. What the CPU does at a slow
-  position is not settled. A benchmark whose data has no rare lane reads a rare branch that was
-  never taken, which is what a caller without infinities or NaNs has, so the `common` rows are the
-  ones to read first.
+  common rows agree with the first pairs to within 0.1 points; one EPYC 7763 mixed row moved from
+  +1.1% to -5.9% by median, and from -0.2% to -0.3% by best, which is noise by the pair's rule).
+  No pair of the Xeons exists yet. What the pairs do not show is that taking the call out is the
+  cause: diagnostic runs on a branch that was never merged (issue 202 holds them, not as committed
+  results, so their figures are not quoted here) found the slow and the fast compile to be the
+  same machine code, and the speed to depend on where the compiled frame sits on the stack, which
+  a change of frame moves. So the change may have moved the frame, and an unrelated edit may move
+  it back; what the CPU does at a slow position is not settled. A benchmark whose data has no rare
+  lane reads a rare branch that was never taken, which is what a caller without infinities or NaNs
+  has, so the `common` rows are the ones to read first.
 - **The 22 is not tight, and the split's word barely matters.** From about 19.06 (the double
   `TanhTest.firstSaturated` finds) the second form rounds to 1, so moving line 67's 22 to 20
   changed none of 2^22 draws of `[16, 22)`; moved to 16 it changed 2141980, which is
