@@ -1,0 +1,296 @@
+/*
+ * Licensed to the vecbricks contributors under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License. You may obtain a copy of the
+ * License at http://www.apache.org/licenses/LICENSE-2.0. Software distributed under the License
+ * is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either
+ * express or implied. See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import java.lang.management.ManagementFactory;
+import java.util.ArrayList;
+import java.util.List;
+import jdk.incubator.vector.DoubleVector;
+import jdk.incubator.vector.VectorShape;
+import jdk.incubator.vector.VectorSpecies;
+
+/**
+ * Does the time of a compiled kernel depend on where its frame sits on the stack? It calls the
+ * kernel, a {@link Runnable}, from stack depth 0, 1, 2, ... and prints the time per call at each
+ * depth, then the depths at which the call took more than 1.5 times the median. With a kernel
+ * that spills 256-bit vectors, some positions of the frame make the call twice as slow on some
+ * JDK builds and CPUs (vfdlibm issue 202); a kernel that spills nothing shows none.
+ *
+ * <p>No library but the JDK is used. Run it, from a core of one type (taskset on a machine with
+ * several), with the helper that descends kept in the interpreter so that each depth moves the
+ * stack by the same amount:
+ *
+ * <pre>
+ *   java --add-modules jdk.incubator.vector -XX:UseAVX=2 -XX:MaxVectorSize=32 \
+ *     '-XX:CompileCommand=exclude,StackWindows::descend' -Xss4m \
+ *     dev/stack-windows/StackWindows.java --kernel spill --bits 256 --depths 900
+ * </pre>
+ *
+ * <p>Options: {@code --kernel} {@code spill} (36 live vectors in each iteration, so spills at every width),
+ * {@code control} (a multiply-add per lane, no spill) or the name of a class with a public no-argument
+ * constructor that implements {@code Runnable} (put it on the class path; it is the kernel);
+ * {@code --bits} 128, 256 or 512 for the built-in kernels; {@code --depths} the deepest depth;
+ * {@code --reps} calls per measurement; {@code -v} prints every depth. The windows it finds are a
+ * property of the JDK build, the CPU and the compiled frame, so read them for one of each.
+ */
+public final class StackWindows {
+  private static final int N = 1024;
+  private static final double[] X = new double[N];
+  private static final double[] OUT = new double[N];
+  private static volatile double sink;
+  private static Runnable kernel;
+
+  private StackWindows() {}
+
+  /** A kernel with no spill: one multiply-add per lane, a handful of live vectors. */
+  public static final class Control implements Runnable {
+    private final VectorSpecies<Double> s;
+
+    public Control(int bits) {
+      s = VectorSpecies.of(double.class, VectorShape.forBitSize(bits));
+    }
+
+    @Override
+    public void run() {
+      for (int i = 0; i < N; i += s.length()) {
+        DoubleVector x = DoubleVector.fromArray(s, X, i);
+        x.mul(x).add(x).intoArray(OUT, i);
+      }
+    }
+  }
+
+  /**
+   * A kernel with 36 vectors live within each iteration of its loop: a chain of 36 dependent
+   * products, all of which are used again by the final combination, so that more vectors are live
+   * than the 16 vector registers of AVX2 or the 32 of AVX-512 hold and C2 spills some to the stack
+   * at every width. It carries no vector from one iteration to the next (C2 boxes those when
+   * there are many) and uses no mask (which would box at 128 bits on x86).
+   */
+  public static final class Spill implements Runnable {
+    private final VectorSpecies<Double> s;
+
+    public Spill(int bits) {
+      s = VectorSpecies.of(double.class, VectorShape.forBitSize(bits));
+    }
+
+    @Override
+    public void run() {
+      VectorSpecies<Double> s = this.s;
+      DoubleVector c0 = DoubleVector.broadcast(s, 0.5);
+      DoubleVector c1 = DoubleVector.broadcast(s, 0.5078125);
+      DoubleVector c2 = DoubleVector.broadcast(s, 0.515625);
+      DoubleVector c3 = DoubleVector.broadcast(s, 0.5234375);
+      DoubleVector c4 = DoubleVector.broadcast(s, 0.53125);
+      DoubleVector c5 = DoubleVector.broadcast(s, 0.5390625);
+      DoubleVector c6 = DoubleVector.broadcast(s, 0.546875);
+      DoubleVector c7 = DoubleVector.broadcast(s, 0.5546875);
+      DoubleVector c8 = DoubleVector.broadcast(s, 0.5625);
+      DoubleVector c9 = DoubleVector.broadcast(s, 0.5703125);
+      DoubleVector c10 = DoubleVector.broadcast(s, 0.578125);
+      DoubleVector c11 = DoubleVector.broadcast(s, 0.5859375);
+      DoubleVector c12 = DoubleVector.broadcast(s, 0.59375);
+      DoubleVector c13 = DoubleVector.broadcast(s, 0.6015625);
+      DoubleVector c14 = DoubleVector.broadcast(s, 0.609375);
+      DoubleVector c15 = DoubleVector.broadcast(s, 0.6171875);
+      DoubleVector c16 = DoubleVector.broadcast(s, 0.625);
+      DoubleVector c17 = DoubleVector.broadcast(s, 0.6328125);
+      DoubleVector c18 = DoubleVector.broadcast(s, 0.640625);
+      DoubleVector c19 = DoubleVector.broadcast(s, 0.6484375);
+      DoubleVector c20 = DoubleVector.broadcast(s, 0.65625);
+      DoubleVector c21 = DoubleVector.broadcast(s, 0.6640625);
+      DoubleVector c22 = DoubleVector.broadcast(s, 0.671875);
+      DoubleVector c23 = DoubleVector.broadcast(s, 0.6796875);
+      DoubleVector c24 = DoubleVector.broadcast(s, 0.6875);
+      DoubleVector c25 = DoubleVector.broadcast(s, 0.6953125);
+      DoubleVector c26 = DoubleVector.broadcast(s, 0.703125);
+      DoubleVector c27 = DoubleVector.broadcast(s, 0.7109375);
+      DoubleVector c28 = DoubleVector.broadcast(s, 0.71875);
+      DoubleVector c29 = DoubleVector.broadcast(s, 0.7265625);
+      DoubleVector c30 = DoubleVector.broadcast(s, 0.734375);
+      DoubleVector c31 = DoubleVector.broadcast(s, 0.7421875);
+      DoubleVector c32 = DoubleVector.broadcast(s, 0.75);
+      DoubleVector c33 = DoubleVector.broadcast(s, 0.7578125);
+      DoubleVector c34 = DoubleVector.broadcast(s, 0.765625);
+      DoubleVector c35 = DoubleVector.broadcast(s, 0.7734375);
+      for (int i = 0; i < N; i += s.length()) {
+        DoubleVector x = DoubleVector.fromArray(s, X, i);
+        DoubleVector p0 = x.mul(c0);
+        DoubleVector p1 = p0.mul(x).add(c1);
+        DoubleVector p2 = p1.mul(x).add(c2);
+        DoubleVector p3 = p2.mul(x).add(c3);
+        DoubleVector p4 = p3.mul(x).add(c4);
+        DoubleVector p5 = p4.mul(x).add(c5);
+        DoubleVector p6 = p5.mul(x).add(c6);
+        DoubleVector p7 = p6.mul(x).add(c7);
+        DoubleVector p8 = p7.mul(x).add(c8);
+        DoubleVector p9 = p8.mul(x).add(c9);
+        DoubleVector p10 = p9.mul(x).add(c10);
+        DoubleVector p11 = p10.mul(x).add(c11);
+        DoubleVector p12 = p11.mul(x).add(c12);
+        DoubleVector p13 = p12.mul(x).add(c13);
+        DoubleVector p14 = p13.mul(x).add(c14);
+        DoubleVector p15 = p14.mul(x).add(c15);
+        DoubleVector p16 = p15.mul(x).add(c16);
+        DoubleVector p17 = p16.mul(x).add(c17);
+        DoubleVector p18 = p17.mul(x).add(c18);
+        DoubleVector p19 = p18.mul(x).add(c19);
+        DoubleVector p20 = p19.mul(x).add(c20);
+        DoubleVector p21 = p20.mul(x).add(c21);
+        DoubleVector p22 = p21.mul(x).add(c22);
+        DoubleVector p23 = p22.mul(x).add(c23);
+        DoubleVector p24 = p23.mul(x).add(c24);
+        DoubleVector p25 = p24.mul(x).add(c25);
+        DoubleVector p26 = p25.mul(x).add(c26);
+        DoubleVector p27 = p26.mul(x).add(c27);
+        DoubleVector p28 = p27.mul(x).add(c28);
+        DoubleVector p29 = p28.mul(x).add(c29);
+        DoubleVector p30 = p29.mul(x).add(c30);
+        DoubleVector p31 = p30.mul(x).add(c31);
+        DoubleVector p32 = p31.mul(x).add(c32);
+        DoubleVector p33 = p32.mul(x).add(c33);
+        DoubleVector p34 = p33.mul(x).add(c34);
+        DoubleVector p35 = p34.mul(x).add(c35);
+        DoubleVector t = p35;
+        t = t.sub(p34.mul(c34));
+        t = t.sub(p33.mul(c33));
+        t = t.sub(p32.mul(c32));
+        t = t.sub(p31.mul(c31));
+        t = t.sub(p30.mul(c30));
+        t = t.sub(p29.mul(c29));
+        t = t.sub(p28.mul(c28));
+        t = t.sub(p27.mul(c27));
+        t = t.sub(p26.mul(c26));
+        t = t.sub(p25.mul(c25));
+        t = t.sub(p24.mul(c24));
+        t = t.sub(p23.mul(c23));
+        t = t.sub(p22.mul(c22));
+        t = t.sub(p21.mul(c21));
+        t = t.sub(p20.mul(c20));
+        t = t.sub(p19.mul(c19));
+        t = t.sub(p18.mul(c18));
+        t = t.sub(p17.mul(c17));
+        t = t.sub(p16.mul(c16));
+        t = t.sub(p15.mul(c15));
+        t = t.sub(p14.mul(c14));
+        t = t.sub(p13.mul(c13));
+        t = t.sub(p12.mul(c12));
+        t = t.sub(p11.mul(c11));
+        t = t.sub(p10.mul(c10));
+        t = t.sub(p9.mul(c9));
+        t = t.sub(p8.mul(c8));
+        t = t.sub(p7.mul(c7));
+        t = t.sub(p6.mul(c6));
+        t = t.sub(p5.mul(c5));
+        t = t.sub(p4.mul(c4));
+        t = t.sub(p3.mul(c3));
+        t = t.sub(p2.mul(c2));
+        t = t.sub(p1.mul(c1));
+        t = t.sub(p0.mul(c0));
+        t.intoArray(OUT, i);
+      }
+    }
+  }
+
+  static double time(int reps) {
+    long t0 = System.nanoTime();
+    for (int r = 0; r < reps; r++) {
+      kernel.run();
+    }
+    long t1 = System.nanoTime();
+    sink += OUT[1];
+    return (double) (t1 - t0) / reps;
+  }
+
+  /** Descends {@code depth} frames, then times; kept out of the compiler by the command line. */
+  static double descend(int depth, long a, long b, int reps) {
+    if (depth == 0) {
+      return time(reps);
+    }
+    double r = descend(depth - 1, a + 1, b ^ a, reps);
+    return r + (a + b == Long.MIN_VALUE ? 1 : 0);
+  }
+
+  public static void main(String[] args) throws Exception {
+    String name = "spill";
+    int bits = 256;
+    int depths = 600;
+    int reps = 2000;
+    boolean verbose = false;
+    for (int i = 0; i < args.length; i++) {
+      switch (args[i]) {
+        case "--kernel" -> name = args[++i];
+        case "--bits" -> bits = Integer.parseInt(args[++i]);
+        case "--depths" -> depths = Integer.parseInt(args[++i]);
+        case "--reps" -> reps = Integer.parseInt(args[++i]);
+        case "-v" -> verbose = true;
+        default -> throw new IllegalArgumentException("unknown option " + args[i]);
+      }
+    }
+    kernel = switch (name) {
+      case "spill" -> new Spill(bits);
+      case "control" -> new Control(bits);
+      default -> (Runnable) Class.forName(name).getDeclaredConstructor().newInstance();
+    };
+    for (int i = 0; i < N; i++) {
+      X[i] = 1.0 + (i % 17) * 0.0625;
+    }
+    List<String> jvmArgs = ManagementFactory.getRuntimeMXBean().getInputArguments();
+    if (jvmArgs.stream().noneMatch(a -> a.contains("exclude") && a.contains("descend"))) {
+      System.out.println("WARNING: descend is not kept out of the compiler: its frame shrinks"
+          + " when it is compiled and the depths no longer step the stack evenly. Add"
+          + " -XX:CompileCommand=exclude,StackWindows::descend");
+    }
+    System.out.println("jvm: " + System.getProperty("java.vm.version") + " | " + jvmArgs);
+    System.out.println("kernel: " + name + (name.equals("spill") || name.equals("control")
+        ? " at " + bits + " bits" : "") + ", depths 0.." + depths + ", " + reps + " calls each");
+    for (int i = 0; i < 40000; i++) {
+      kernel.run();
+    }
+    time(reps);
+    double[] ns = new double[depths + 1];
+    for (int d = 0; d <= depths; d++) {
+      double best = Double.MAX_VALUE;
+      for (int rep = 0; rep < 3; rep++) {
+        best = Math.min(best, descend(d, 1, 2, reps));
+      }
+      ns[d] = best;
+      if (verbose) {
+        System.out.printf("depth %d %.0f%n", d, best);
+      }
+    }
+    double[] sorted = ns.clone();
+    java.util.Arrays.sort(sorted);
+    double median = sorted[sorted.length / 2];
+    List<int[]> bands = new ArrayList<>();
+    int slow = 0;
+    for (int d = 0; d <= depths; d++) {
+      if (ns[d] > 1.5 * median) {
+        slow++;
+        if (!bands.isEmpty() && d - bands.get(bands.size() - 1)[1] <= 1) {
+          bands.get(bands.size() - 1)[1] = d;
+        } else {
+          bands.add(new int[] {d, d});
+        }
+      }
+    }
+    System.out.printf("median %.0f ns per call; slow depths (more than 1.5 times the median): %d of %d%n",
+        median, slow, depths + 1);
+    StringBuilder b = new StringBuilder("bands:");
+    for (int[] band : bands) {
+      b.append(band[0] == band[1] ? " " + band[0] : " " + band[0] + "-" + band[1]);
+    }
+    System.out.println(bands.isEmpty() ? "bands: none" : b);
+    if (bands.size() > 1) {
+      StringBuilder sp = new StringBuilder("spacing of the band starts:");
+      for (int i = 1; i < bands.size(); i++) {
+        sp.append(' ').append(bands.get(i)[0] - bands.get(i - 1)[0]);
+      }
+      System.out.println(sp);
+    }
+  }
+}
