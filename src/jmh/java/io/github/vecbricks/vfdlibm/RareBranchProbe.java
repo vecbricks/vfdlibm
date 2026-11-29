@@ -270,4 +270,32 @@ public class RareBranchProbe {
     }
     return out;
   }
+  /** The benchmark's own call: the guarded arm directly, as Atan2Benchmark.guarded256 does. */
+  @Benchmark
+  public double[] atan2Guarded256() {
+    for (int i = 0; i < N; i += S.length()) {
+      Atan2.atan2Guarded(DoubleVector.fromArray(S, atan2X, i), DoubleVector.fromArray(S, atan2Y, i),
+          null).intoArray(out, i);
+    }
+    return out;
+  }
+
+  /** The all-blend arm, which has no rare branch: the control of the pair above. */
+  @Benchmark
+  public double[] atan2Blended256() {
+    for (int i = 0; i < N; i += S.length()) {
+      Atan2.atan2Blended(DoubleVector.fromArray(S, atan2X, i), DoubleVector.fromArray(S, atan2Y, i),
+          null).intoArray(out, i);
+    }
+    return out;
+  }
+  /** The package entry VFdlibm.atan2 forwards to, with no VFdlibm layer. */
+  @Benchmark
+  public double[] atan2Entry256() {
+    for (int i = 0; i < N; i += S.length()) {
+      Atan2.atan2(DoubleVector.fromArray(S, atan2X, i), DoubleVector.fromArray(S, atan2Y, i),
+          null).intoArray(out, i);
+    }
+    return out;
+  }
 }
