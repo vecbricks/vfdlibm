@@ -657,9 +657,10 @@ mnemonic); the other operations count the same at both widths.
   above stay the only ones headline numbers come from. The timings of this one (`exp`, `hypot` and
   `tanh`, `bench/results/*-neoversen2-2026-11-29.txt`, a run and its re-run each, agreeing within
   0.4%) read, for `StrictMath` over the default arm at 128 bits, `exp` 2.61x common and 1.89x mixed,
-  `hypot` 0.70x and 0.80x, `tanh` 1.14x and 0.90x: the vector arms of `hypot` and `tanh` do not beat
-  the scalar loop on mixed data, and `hypot`'s does not on common data either; the files do not say
-  why.
+  `hypot` 0.70x and 0.80x, `tanh` 1.14x and 0.90x (`tanh` as it was before its non-finite lanes
+  became blends; the pair file `tanh-pair-neoversen2-2026-11-29.txt` reads the blends against it):
+  the vector arms of `hypot` and that `tanh` do not beat the scalar loop on mixed data, and
+  `hypot`'s does not on common data either; the files do not say why.
   Whether the ports' arms should differ on Arm waits for host runs.
 - **The EPYC 9V74 is not a host: its runners expose no AVX-512.** The three GitHub 9V74 VMs that
   Varka measured had no `avx512` flags and ran at `UseAVX=2`, `MaxVectorSize=32`, so a 9V74 file
@@ -1589,20 +1590,18 @@ mnemonic); the other operations count the same at both widths.
 - **A rare branch with a call in it, never taken, held the AVX2 arm at the scalar loop's speed.**
   `tanh-epyc7763-2026-11-29.txt` reads `StrictMath` over the arm at 0.95x to 0.96x on common data
   and 1.32x to 1.34x on mixed data, where the AVX-512 host reads 3.00x and 1.78x
-  (`tanh-epyc9v45-2026-11-29.txt`). The cause was not C2's choice of code: diagnostic variants of
-  the arm (on a branch that was never merged) and C2's own dumps showed the slow and the fast
-  compile to be the same machine code, and the same kernel called from different stack depths
-  took twice as long in narrow windows of position that recur every 4 KB of stack, in the same
-  pattern in three JVM builds shifted by a constant per build. A frame change (a taken rare
-  branch, another call layer, the blends below) moves the kernel in or out of a window. What the
-  CPU does in a window is not settled, and issue 202 holds the evidence and the plan to report it.
-  Taking the call out of the body is what moved `tanh` out of it, and the pair files read the
-  result: `tanh-pair-epyc7763-2026-11-29.txt` has the common rows 64% faster and the mixed rows
-  unchanged; `tanh-pair-neoversen2-2026-11-29.txt` has the common rows 6% slower (under the
-  pair's 10%) and the mixed rows 11.6% faster. A benchmark whose data has no rare lane reads a
-  rare branch that was never taken, which is what a caller without infinities or NaNs has, so the
-  `common` rows are the ones to read first, and a result of this kind is a lottery of frame
-  position that a different JVM build can flip.
+  (`tanh-epyc9v45-2026-11-29.txt`). Taking the call out of the body, so that the non-finite lanes
+  are blends, is what moved `tanh` out of it: the pair files read one pair each on the EPYC 7763
+  (`tanh-pair-epyc7763-2026-11-29.txt`: the common rows 64% faster, the mixed rows unchanged) and
+  on the Arm host (`tanh-pair-neoversen2-2026-11-29.txt`: the common rows 6% slower, under the
+  pair's 10%, and the mixed rows 11.6% faster); the AVX-512 hosts' pairs are for their own files.
+  The cause was not C2 choosing other code: diagnostic runs on a branch that was never merged
+  (issue 202 holds them, not as committed results, so their figures are not quoted here) found the
+  slow and the fast compile to be the same machine code, and the speed to depend on where the
+  compiled frame sits on the stack, which a change of frame moves. What the CPU does at a slow
+  position is not settled. A benchmark whose data has no rare lane reads a rare branch that was
+  never taken, which is what a caller without infinities or NaNs has, so the `common` rows are the
+  ones to read first.
 - **The 22 is not tight, and the split's word barely matters.** From about 19.06 (the double
   `TanhTest.firstSaturated` finds) the second form rounds to 1, so moving line 67's 22 to 20
   changed none of 2^22 draws of `[16, 22)`; moved to 16 it changed 2141980, which is

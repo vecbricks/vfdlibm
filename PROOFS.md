@@ -1420,7 +1420,9 @@ else its text is not the C's:
 
 **L13 for tanh.** H1 (selection) holds: every mask is the C's compare on the same `ix` (`ix <
 0x40360000`, `ix < 0x3c800000`, `ix >= 0x3ff00000`, `ix >= 0x7ff00000`) or on `jx` (`jx < 0`),
-nested as the C nests them (the tiny return and the non-finite lanes blended or finished last).
+nested as the C nests them (the tiny return and the non-finite lanes blended last). L13's exception
+for the payload and sign of a NaN made in the vector applies to the non-finite lanes, and is covered
+by **L24 (c)**'s observation.
 H2 (operands) holds for the two operand blends of L23, and every other operation is the C's in
 its order. H3 (totality) holds: IEEE operations on doubles, compares, int lane bit operations,
 reinterpretations and blends, no integer division and no indexed load, so the values a discarded
@@ -1619,9 +1621,11 @@ vectors hold the eight patterns on its emitted kernels.
   raw bits; in the compiled modes 15,000 unchecked calls under `-Xbatch` first, and the compile log
   must show `Tanh::tanh` compiled at the mode's tier and not thrown away before the checked pass.
   `TanhTest.nonFiniteLanes` checks the same inputs, unmasked and masked, at every width of the test
-  JVM. **Planted fault.** `tanh.nonFiniteSignDropped` (`Tanh.NON_FINITE_SIGN_DROPPED`) gives a
-  negative infinity line 62's `one/x+one`, so `1` for `-1`; `TanhTest.faultCatchers` requires the
-  port to fail on the fault run's inputs with it planted, at every width.
+  JVM. **Planted faults.** `tanh.nonFiniteSignDropped` (`Tanh.NON_FINITE_SIGN_DROPPED`) gives a
+  negative infinity line 62's `one/x+one`, so `1` for `-1`, and `tanh.nonFiniteNanCanonical`
+  (`Tanh.NON_FINITE_NAN_CANONICAL`) returns the canonical NaN for a NaN lane, losing its payload
+  and sign, so the NaN side is held too; `TanhTest.faultCatchers` requires the port to fail on the
+  fault run's inputs with each planted, at every width.
 
 **Encoding.** None, as L22: (a) is an order of bits, checked on the doubles around its words, (b)
 is L13's selection, and (c) is observation.

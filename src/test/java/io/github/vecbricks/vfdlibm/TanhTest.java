@@ -603,14 +603,15 @@ class TanhTest {
    * the lanes of {@code [1, 2)}; the tiny word moved to {@code 2^-28} in the lanes of {@code
    * [2^-53, 2^-28)}; the 22 moved to 16 in the lanes of {@code [16, 19.06)}; the numerator {@code
    * two} one ulp up in some lanes of {@code [1, 19)}; line 63's {@code one/x-one} as line 62's
-   * {@code one/x+one} in every negative infinity. Each was sized on 2^22 draws before it was wired
+   * {@code one/x+one} in every negative infinity; the canonical NaN for a NaN with a payload or a
+   * sign. Each was sized on 2^22 draws before it was wired
    * ({@link Tanh}).
    */
   static Map<String, Executable> faultCatchers() {
     Map<String, Executable> catchers = new LinkedHashMap<>();
     for (String fault : new String[] {
         Tanh.SPLIT_MOVED, Tanh.TINY_MOVED, Tanh.THRESHOLD_MOVED, Tanh.TWO_ONE_ULP_OFF,
-        Tanh.NON_FINITE_SIGN_DROPPED}) {
+        Tanh.NON_FINITE_SIGN_DROPPED, Tanh.NON_FINITE_NAN_CANONICAL}) {
       catchers.put(fault, () -> forEachWidth(species -> ARMS.forEach((name, arm) ->
           PlantedFaultTest.assertCaught(fault, () -> Oracle.assertUnary(
               name, species, x -> arm.apply(x, null), StrictMath::tanh, faultRunInputs())))));

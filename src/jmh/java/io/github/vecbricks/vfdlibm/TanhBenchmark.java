@@ -39,9 +39,7 @@ import org.openjdk.jmh.annotations.Warmup;
  * discarded); no lane is non-finite, and but by a chance of about 2^-60 none takes the tiny
  * return below {@code 2^-55}, whose operations every vector computes anyway. {@code mixed}
  * replaces one input in 16 with a rare one ({@code +inf}, {@code -inf} or a NaN, quiet or
- * signalling: the C's first branch), so many vectors hold one. Until the non-finite lanes became
- * blends, {@code common} read the arm at the scalar loop's speed on an AVX2 host and {@code mixed}
- * faster, since an arm whose rare branch was never taken compiled to slower code there.
+ * signalling: the C's first branch), so many vectors hold one.
  *
  * <p>The vector form is larger than C2 inlines by default ({@code FreqInlineSize}), so a call
  * from the loop may pass boxed vectors. Varka emits the sequence inline instead; to measure that,
@@ -50,8 +48,10 @@ import org.openjdk.jmh.annotations.Warmup;
  * <p>{@code bench/alloc-check.py} runs the vector benchmarks named {@code *256}, {@code
  * *Preferred} and {@code *Max} on {@code common} and {@code mixed} inputs and fails if any
  * allocates, which means the body boxed. The {@code *Max} row is at {@code
- * DoubleVector.SPECIES_MAX}. The {@code tanh-*-2026-11-29.txt} files under {@code bench/results/}
- * time the arm before its non-finite lanes became blends.
+ * DoubleVector.SPECIES_MAX}. {@code tanh-epyc7763-2026-11-29.txt}, {@code
+ * tanh-epyc9v45-2026-11-29.txt} and {@code tanh-neoversen2-2026-11-29.txt} (all under {@code
+ * bench/results/}) time the arm with its non-finite lanes finished per lane; the {@code
+ * tanh-pair-*} files there compare that arm with this one.
  */
 @State(Scope.Thread)
 @BenchmarkMode(Mode.AverageTime)

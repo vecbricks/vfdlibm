@@ -56,12 +56,9 @@ import jdk.incubator.vector.VectorSpecies;
  *
  * <p>The C's first branch, an infinity or a NaN ({@code ix >= 0x7ff00000}), returns {@code
  * one/x+one} for {@code jx >= 0} and {@code one/x-one} below; the port computes it in the vector
- * as blends, with no call ({@code PROOFS.md}, L24 (c), whose NaN lanes rest on an observation).
- * Before this change on {@code main} these lanes were finished per lane by {@code
- * StrictMath.tanh}: on an AVX2 host that branch, never taken by data without an infinity or a
- * NaN, held the arm at the scalar loop's speed (issue 162; {@code bench/results/tanh-
- * epyc7763-2026-11-29.txt}). Every lane, the saturated and the non-finite ones included, is
- * computed in the vector.
+ * as blends, with no call per lane ({@code PROOFS.md}, L24 (c), whose NaN lanes rest on an
+ * observation). Every lane, the saturated and the non-finite ones included, is computed in the
+ * vector.
  *
  * <p>The C's {@code int} words stay in int lanes, as in {@code Sinh}: {@code jx} is the high
  * word, signed, with the double vector's lane count at half its bits, and every test is the C's
@@ -96,6 +93,7 @@ final class Tanh {
   static final String THRESHOLD_MOVED = "tanh.thresholdMoved";
   static final String TWO_ONE_ULP_OFF = "tanh.twoOneUlpOff";
   static final String NON_FINITE_SIGN_DROPPED = "tanh.nonFiniteSignDropped";
+  static final String NON_FINITE_NAN_CANONICAL = "tanh.nonFiniteNanCanonical";
   // Read once into constants, so the body holds no call and an unplanted fault folds away.
   /**
    * Moves line 70's split from {@code |x| = 1} to {@code |x| = 2}: the lanes of {@code [1, 2)}
@@ -129,6 +127,11 @@ final class Tanh {
    * +1 where the C gives -1 (every negative infinity changes; a NaN's lanes do not).
    */
   private static final boolean DROPPING_NON_FINITE_SIGN = Faults.is(NON_FINITE_SIGN_DROPPED);
+  /**
+   * A NaN lane returns the canonical NaN instead of the NaN {@code one/x+-one} makes from it: the
+   * payload and the sign of a NaN input are lost (every NaN lane with a payload or a sign changes).
+   */
+  private static final boolean CANONICAL_NAN = Faults.is(NON_FINITE_NAN_CANONICAL);
 
   private Tanh() {}
 
@@ -175,6 +178,10 @@ final class Tanh {
     DoubleVector inverse = DoubleVector.broadcast(species, ONE).div(x);
     DoubleVector plus = inverse.add(ONE);
     DoubleVector special = plus.blend(DROPPING_NON_FINITE_SIGN ? plus : inverse.sub(ONE), negative);
+    if (CANONICAL_NAN) {
+      special = special.blend(DoubleVector.broadcast(species, Double.NaN),
+          x.test(VectorOperators.IS_NAN));
+    }
     result = result.blend(special, nonFinite);
     if (live != null) {
       result = x.blend(result, live);
