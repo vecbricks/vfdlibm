@@ -88,8 +88,8 @@ result belongs here too, since it stops the next port re-trying a settled questi
   the bodies run unboxed on Arm, where on x86 every masked one boxes (below); that is read from
   the allocation alone, and no `PrintIntrinsics` line was read there. `ci.yml`'s `alloc` job
   has that row since, as `bench/alloc-check.py --preferred-only`. The file is an allocation
-  reading, not a timing: the Arm host (`neoversen2`) has no timing result, and nothing here says
-  how fast those bodies are.
+  reading, not a timing; the Arm host's timings (`exp`, `hypot` and `tanh` of 29 November 2026,
+  `bench/results/*-neoversen2-2026-11-29.txt`) say how fast those bodies are.
 - **When the check fails, ask it why.** `bench/alloc-check.py --why` reads the failed run's
   result and runs each failing row once more, under the JVM options the result records for it,
   with the two flags of the next entries and C2 alone compiling (`-XX:-TieredCompilation`:
@@ -650,12 +650,17 @@ mnemonic); the other operations count the same at both widths.
   first, so the AVX-512 hosts are read first; each host decides for its own instruction set, and
   none speaks for another's. Laptop numbers never headline; laptop files say "laptop numbers, not
   headlines" in their header. `HARDWARE.md` lists the hosts' flags, JVM settings and ratios.
-- **The Arm Neoverse N2 is a host for allocation readings, and has no timing result.** GitHub's
+- **The Arm Neoverse N2 is a host for allocation readings, with three timings.** GitHub's
   `ubuntu-24.04-arm` runner was one CPU in three probe draws, and the same features in all 332
   jobs of the census (`HARDWARE.md`, "The Arm host"), with 128-bit vectors, so `benchmark.yml`
   runs it on `host: neoversen2` and `ci.yml`'s `alloc` job runs the check there. The four hosts
-  above stay the only ones headline numbers come from; no file under `bench/results/` has a timing
-  from this one, and whether the ports' arms should differ on Arm waits for host runs.
+  above stay the only ones headline numbers come from. The timings of this one (`exp`, `hypot` and
+  `tanh`, `bench/results/*-neoversen2-2026-11-29.txt`, a run and its re-run each, agreeing within
+  0.4%) read, for `StrictMath` over the default arm at 128 bits, `exp` 2.61x common and 1.89x mixed,
+  `hypot` 0.70x and 0.80x, `tanh` 1.14x and 0.90x: the vector arms of `hypot` and `tanh` do not beat
+  the scalar loop on mixed data, and `hypot`'s does not on common data either; the files do not say
+  why.
+  Whether the ports' arms should differ on Arm waits for host runs.
 - **The EPYC 9V74 is not a host: its runners expose no AVX-512.** The three GitHub 9V74 VMs that
   Varka measured had no `avx512` flags and ran at `UseAVX=2`, `MaxVectorSize=32`, so a 9V74 file
   could only ever decide for Zen 4 at AVX2 width, which the EPYC 7763 already covers. It was
