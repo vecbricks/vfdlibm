@@ -38,10 +38,18 @@ vfdlibm ports fdlibm's double functions to the Java Vector API, each lane bit-id
 - `mvn -B verify` builds and runs the tests; the Vector API module is added by `pom.xml`. It
   needs Java 25 and Maven 3.9 or later: `build-helper-maven-plugin` 3.8.0 and, for the `jmh`
   profile, `exec-maven-plugin` 3.7.0 declare 3.9.0 as their minimum (the other plugins were not
-  checked for a higher one, and no older Maven was tried). `pom.xml` enforces nothing.
-- One test: `mvn -q test -Dtest=ExpTest`. A `-Dtest` filter skips the fault runs below (the
-  profile `one-test` in `pom.xml`), since it would leave them no test, and a fault run that runs
-  no test fails.
+  checked for a higher one, and no older Maven was tried). `pom.xml` enforces nothing. The
+  repository has no `mvnw`; if `mvn` is not on the path, another project's Maven wrapper may
+  have left one under `~/.m2/wrapper/dists/` (`ls -d ~/.m2/wrapper/dists/*/*/*/bin/mvn`);
+  check that its `mvn -v` is 3.9 or later, since another project's wrapper can be 3.8.x and
+  then fails on a plugin's minimum version. `verify` is slow, on the order of 10 minutes on the
+  owner's laptop (a rough local observation, not a budget), so run it in the background and
+  test one class or method while it runs.
+- One test class: `mvn -q test -Dtest=ExpTest` (seconds, as roughly observed). One method, or
+  several by a pattern: `mvn -B -Dtest='ProofsTest#l13*' test`; quote the filter, since zsh
+  reads an unquoted `*` as a glob and fails with "no matches found". A `-Dtest` filter skips
+  the fault runs below (the profile `one-test` in `pom.xml`), since it would leave them no
+  test, and a fault run that runs no test fails.
 - Widths: `-Dvfdlibm.test.jvmArgs=-XX:MaxVectorSize=32` skips the 512-bit cases, as an AVX2
   host does (GitHub's x86 runners are a mix of AVX2 and AVX-512 hosts); `=16` runs everything at
   128 bits, as the Arm runners do.

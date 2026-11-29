@@ -11,11 +11,20 @@ log1p) has a section saying so; log10's names the lemmas it rests on through `lo
 L17, on Varka's form of it, and log1p's holds L12, a counter-example (a statement and not a proof
 of a fold), and L18, on Varka's form of it.
 
-The tests are of two kinds, and each lemma names both. Hinge tests in `ProofsTest` mostly check a
-lemma's hypotheses on scalar Java, where each operation is the same single rounding as a vector
+The tests are of two kinds, and each lemma names both. Hinge tests mostly check a lemma's
+hypotheses on scalar Java, where each operation is the same single rounding as a vector
 lane's (R4); they prove the arithmetic, not that the vector code does it. The vector tie runs the
 port's own vector code against `StrictMath` at the lemma's boundaries, so a port that strayed
 from the proven computation fails there.
+
+Where the hinge tests live: in `ProofsTest` for exp's, log's and expm1's lemmas (L1 to L11), for
+L13, which several functions share, and for the lemmas of forms Varka emits, such as L15, L17 and
+L18; in the function's own test class for a lemma that came with that function's port and tests its
+code or its C in scalar Java (`Log1pTest` for L12, `Atan2Test` for L14, `HypotTest` for L16, L21 and
+L22, `PowTest` for L19 and L20, `TanhTest` for L23). A lemma's tests can sit in more than one class:
+L1 to L5 have vector ties in `ExpTest`, L6 to L9 in `LogTest`, L10 in `Expm1Test`, and L19 and L20
+rest on `PowTest`'s vector tie and planted faults. Each lemma's Test paragraph is the authority on
+which tests hold it; this paragraph is a map, and a new lemma's tests follow it.
 
 The proofs are informal, or reduced to a finite check by a theorem, and parts of them are
 machine-checked in `proofs/` under the conventions of Varka's `sql/varka/proofs/` (SMT-LIB over
@@ -2283,9 +2292,11 @@ faults.** `pow.guardAdmitsNegativeX` tests `ix` instead of `hx` in part 1, and
 word is the same operation. By L19 `s = one`, and `fl(1 * z) = z` for every `z` (R3), so line 308
 returns `z`. QED.
 
-**Test.** The vector tie of L19 (`lanesAreTheTranscription` compares the lanes with `commonPath`,
-which writes line 307 as the C does and returns `z` without `s`); `pow.guardAdmitsNegativeX`
-shows that a lane with `s = -one` let through gives other bits (a negative `x` with an odd `y`).
+**Test.** L20 has no hinge test of its own; `PowTest` holds it through L19's. The vector tie of
+L19, `PowTest.lanesAreTheTranscription`, compares the lanes with `commonPath`, which writes line
+307 as the C does and returns `z` without `s`. The planted fault `pow.guardAdmitsNegativeX`, which
+`PowTest.faultCatchers` requires to fail, shows that a lane with `s = -one` let through gives
+other bits (a negative `x` with an odd `y`).
 
 **Encoding.** None.
 
