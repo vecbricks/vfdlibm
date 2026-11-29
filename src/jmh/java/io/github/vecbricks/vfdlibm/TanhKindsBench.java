@@ -216,6 +216,56 @@ public class TanhKindsBench {
     return out;
   }
 
+  /** The body with the non-finite lanes computed in the vector, one/x+one or one/x-one: no call. */
+  static DoubleVector blendRare(DoubleVector x) {
+    IntVector jx = Lanes.hiInt(x, Lanes.intSpecies(S));
+    IntVector ix = jx.and(0x7fffffff);
+    DoubleVector result = body(x, jx, ix);
+    VectorMask<Double> rare = ix.compare(VectorOperators.GE, 0x7ff00000).cast(S);
+    VectorMask<Double> negative = jx.compare(VectorOperators.LT, 0).cast(S);
+    DoubleVector one = DoubleVector.broadcast(S, 1.0);
+    DoubleVector inv = one.div(x);
+    DoubleVector r = inv.add(one).blend(inv.sub(one), negative);
+    return result.blend(r, rare);
+  }
+
+  @Benchmark
+  public double[] blendRare256() {
+    for (int i = 0; i < N; i += S.length()) {
+      blendRare(DoubleVector.fromArray(S, in, i)).intoArray(out, i);
+    }
+    return out;
+  }
+
+  /** Bits of blendRare against StrictMath.tanh on the non-finite inputs, every lane position. */
+  public static void main(String[] args) {
+    long[] bits = {0x7ff0000000000000L, 0xfff0000000000000L, 0x7ff8000000000000L,
+        0xfff8000000000000L, 0x7ff0000000000001L, 0xfff0000000000001L, 0x7ff4000000000000L,
+        0x7fffffffffffffffL, 0xffffffffffffffffL, 0x7ff8000000000001L, 0x7ff123456789abcdL};
+    int bad = 0, n = 0;
+    for (long b : bits) {
+      for (int pos = 0; pos < S.length(); pos++) {
+        double[] a = {0.5, -3.0, 25.0, 1e-300};
+        a[pos] = Double.longBitsToDouble(b);
+        double[] o = new double[4];
+        blendRare(DoubleVector.fromArray(S, a, 0)).intoArray(o, 0);
+        for (int k = 0; k < 4; k++) {
+          long want = Double.doubleToRawLongBits(StrictMath.tanh(a[k]));
+          long got = Double.doubleToRawLongBits(o[k]);
+          n++;
+          if (want != got) {
+            bad++;
+            if (bad < 8) {
+              System.out.printf("DIFF in %016x lane %d: want %016x got %016x%n",
+                  Double.doubleToRawLongBits(a[k]), k, want, got);
+            }
+          }
+        }
+      }
+    }
+    System.out.println("checked " + n + " lanes, " + bad + " differ");
+  }
+
   /** Tanh.tanh itself, the arm the benchmark rows time. */
   @Benchmark
   public double[] full256() {
