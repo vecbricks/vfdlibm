@@ -246,6 +246,27 @@ result belongs here too, since it stops the next port re-trying a settled questi
   2.00 in vfdlibm's first files of it. GitHub's x86 runners draw from all of these.
   `HARDWARE.md` holds the table, with sources, and vfdlibm's runs extend it.
 
+## Writing a hinge test
+
+- **The model is L13's.** `ProofsTest.l13SinhShapedBlendIsTheCsBranch` checks the proven form,
+  `l13FalseHingesAreCaught` checks that each hinge made false fails it (by lanes differing,
+  through `assertRefuted`, not by a bad input), and `l13InputsAreNotVacuous` that the inputs reach
+  what the lemma says they survive. Which class the test goes in is in `PROOFS.md`'s header.
+- **The harness.** A vector check is `@ParameterizedTest @EnumSource(VectorWidth.class)` and
+  takes `width.species()`: 128, 256 and 512 bits and the preferred species, a width the host
+  lacks skipped. `Oracle.assertUnary(name, species, function, oracle, xs)` compares by raw bits;
+  `assertBinary` does so for a lemma's two-input shape, `assertPair` for a library function of
+  two arguments (with its `PairBits.Candidates`), and `assertUnaryMasked` and `assertPairMasked`
+  for masked forms. Each pads a short last vector with the last input and compares only the
+  lanes that hold one. `Inputs.around(threshold, ulps)` gives a hinge's boundary and its
+  neighbours; `specials`, `sampled`, `uniform`, `magnitudes`, `concat` and `cross` (pairs) the
+  rest. `Lanes.absBits(Lanes.bits(v))` is `|x|`'s bits, for a word compare.
+- **Warm it before claiming anything of compiled code.** A check run once runs mostly in the
+  interpreter and C1. Loop it (#197's L24 NaN test runs 2000 passes) and say that the tier is not
+  checked, or run it in a JVM per JIT mode, as `HypotTest.runInJvm` does for L22 and
+  `TanhTest` for its gate. #197's review found a cold one.
+- **Run it alone** with a quoted filter: `mvn -B -Dtest='ProofsTest#l13*' test`.
+
 ## The assembly check
 
 `AsmTest` reads the machine code C2 emits for each vector arm of every port and asserts on it
