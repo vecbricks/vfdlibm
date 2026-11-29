@@ -1538,8 +1538,9 @@ includes every infinity and NaN, whose `ix` is `0x7ff00000` or more). So the C's
 one compare answer alike on every double. *False-hinge control:* if `lx` were compared as a signed
 `int`, `0x8fb9f87d` is negative as one (`-0x70460783`), and at `ix == 0x408633ce` every `lx` below
 `2^31` is non-negative and so not at most it: the form answers "outside" where the C answers
-"inside", for all `2^31` such `lx`: `l24FalseWindowHingeIsCaught` shows the two forms differ on the
-tested inputs, so `l24WindowIsOneCompare` run with that form would fail.
+"inside", for all `2^31` such `lx`. `l24WindowIsOneCompare` builds that form as a vector compare
+(the two int halves in long lanes, `lx` sign-extended) and asserts, lane by lane in the same loop,
+that it disagrees with the C's test exactly there, so the check would fail for it.
 (b) Take the lanes where the C calls `exp`. Below `0x40862E42` it passes `fabs(x)` (e_sinh.c line
 70, from 22; e_cosh.c line 76, from 22, and line 71 from `0.5*ln2` to 22); from `0x40862E42` up
 and inside the window it passes `0.5*fabs(x)` and `half*fabs(x)` (lines 75 and 82), the same
@@ -1555,30 +1556,46 @@ are values and nothing else (L13's H3).
 
 **What is observed, not proven (c).** IEEE 754 and the JLS leave a NaN result's payload and sign
 open (R4's note), as in L22 (c), so the vector `add`, `mul` and `div` of `jdk.incubator.vector`
-are held here only to the bits `StrictMath` returns on the same input. `l24NanLanesOfTheVectorForms`
-observed on 29 November 2026 (JDK 25, x86-64 with AVX-512, at 128, 256 and 512 bits and the
-preferred species) that the eight bit patterns below and the two infinities, each in every lane
-position, give `StrictMath`'s bits by raw comparison for all three functions (tanh's form picked
-by `x`'s sign as the C picks it, `one/x+one` for `jx >= 0`), in 2000 passes in the test JVM, so
-that the vector bodies are compiled by the last ones. The tier reached is not checked, and no JVM
-per JIT mode, no AVX2 host and no Arm host was run (`HypotTest.nanLanesAreStrictMathInEveryJitMode`
-is the model for that, if it is wanted). In `x+x` and `x*x` the two operands are one NaN, so no
+are held here only to the bits `StrictMath` returns on the same input. `l24NanLanesInEveryJitMode`
+observed on 29 November 2026 (JDK 25, x86-64 with AVX-512, a JVM per width, 128, 256 and 512
+bits, and per JIT mode: interpreter, C1 only, C2 only and tiered) that the eight bit patterns
+below and the two infinities, each in every lane position (asserted per width), give
+`StrictMath`'s bits by raw comparison for all three functions (tanh's form picked by `x`'s sign
+as the C picks it, `one/x+one` for `jx >= 0`). In the compiled modes the compile log showed each
+form's method compiled at the mode's tier before the checked pass and not thrown away during it,
+as `HypotTest.nanLanesAreStrictMathInEveryJitMode` checks hypot's. Which instructions C2 emitted
+for the forms is not checked, and no AVX2 host and no Arm host was run here (CI's rows run the
+same test with their own widths). In `x+x` and `x*x` the two operands are one NaN, so no
 choice between two payloads arises; `one/x +- one` has one NaN operand. What would break (c) is a
 vector `add`, `mul` or `div` that returns a canonical NaN or another payload: Varka's fixed
 vectors hold the eight patterns on its emitted kernels.
 
-**Test.** `ProofsTest`, at 128, 256, 512 bits and the preferred species: `l24WindowIsOneCompare`
-(the C's two-word test against one signed compare, `abs(bits) <= 0x408633CE_8FB9F87DL`, on the 64
-doubles each side of `0x408633CE_8FB9F87D`, of `0x408633CE_00000000` and of `0x408633CF_00000000`,
-both signs; it requires lanes both inside and outside, and the last double inside and the first
-outside at the first word), `l24FalseWindowHingeIsCaught` (the signed-`lx` form disagrees on the
-same inputs exactly at `ix == 0x408633ce` with `lx` below `2^31`, and nowhere else),
-and `l24NanLanesOfTheVectorForms` (`x.add(x)`, `x.mul(x)`, and `ONE / x + ONE` and `ONE / x - ONE`
-selected by `x`'s sign, over the eight patterns `0x7ff8000000000000L`, `0xfff8000000000000L`,
-`0x7ff8000000000001L`, `0xfff800000000beefL`, `0x7ff0000000000001L`, `0xfff0000000000001L`,
-`0x7fffffffffffffffL` and `0xffffffffffffffffL`, and the two infinities, against
-`StrictMath.sinh`, `StrictMath.cosh` and `StrictMath.tanh` by raw bits, 2000 passes). (b)'s one hinge is its compare, L13's H1: it has no test of its
-own here and is held by Varka's vector tie.
+**Test.** `ProofsTest`, at 128, 256, 512 bits and the preferred species unless said otherwise:
+
+- `l24WindowIsOneCompare`, (a): the C's two-word test against one signed compare,
+  `abs(bits) <= 0x408633CE_8FB9F87DL`, on the 64 doubles each side of `0x408633CE_8FB9F87D`, of
+  `0x408633CE_00000000` and of `0x408633CF_00000000`, both signs; it requires lanes both inside
+  and outside, and the last double inside and the first outside at the first word. In the same
+  loop, the false hinge as a vector compare (`lx` sign-extended in long lanes) must disagree with
+  the C's test exactly at `ix == 0x408633ce` with `lx` below `2^31`, on at least one lane, and
+  nowhere else.
+- `l24OneExpIsTheCs`, (b): one `VFdlibm.exp` on the operand blend (`fabs(x)` below
+  `0x40862E42`, `0.5*fabs(x)` from it, under one compare of `|x|`'s bits), then the C's
+  operations blended under the same compare, against `StrictMath.sinh` from 22 and
+  `StrictMath.cosh` from `0.5*ln2` (cosh's line 71-72 form below 22 included) to the window's
+  end, both signs, by raw bits: the 64 doubles each side of 22, `0.5*ln2`, `0x40862E42_00000000`,
+  `exp`'s overflow at `0x40862E42_FEFA39EF`, `0x40862E43_00000000` and the window's end, and
+  4096 drawn between. Its planted false hinges, the compare as `ix <= 0x40862E42` and the
+  operand's `0.5` dropped, each fail by lanes differing.
+- `l24NanLanesOfTheVectorForms`, (c) in the test JVM, and `l24NanLanesInEveryJitMode`, (c) in a
+  JVM per JIT mode and per width the host has, the parent's width options passed on:
+  `x.add(x)`, `x.mul(x)`, and `ONE / x + ONE` and `ONE / x - ONE` selected by `x`'s sign, over
+  the eight patterns `0x7ff8000000000000L`, `0xfff8000000000000L`, `0x7ff8000000000001L`,
+  `0xfff800000000beefL`, `0x7ff0000000000001L`, `0xfff0000000000001L`, `0x7fffffffffffffffL`
+  and `0xffffffffffffffffL`, and the two infinities, each asserted to sit in every lane, against
+  `StrictMath.sinh`, `StrictMath.cosh` and `StrictMath.tanh` by raw bits. In the compiled modes
+  the child makes 15,000 unchecked calls of each form under `-Xbatch` first, and its compile log
+  must show each form compiled at the mode's tier through the checked pass.
 
 **Encoding.** None, as L22: (a) is an order of bits, checked on the doubles around its words, (b)
 is L13's selection, and (c) is observation.

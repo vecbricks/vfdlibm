@@ -935,9 +935,19 @@ class HypotTest {
    * the child's result: so the whole checked pass ran a compiled body of that tier.
    */
   static boolean compiledAtCheck(String text, String level) {
+    return compiledAtCheck(text, level, "Hypot::hypot");
+  }
+
+  /**
+   * {@link #compiledAtCheck(String, String)} for {@code method}, a method of this package named
+   * as the compile log names it ({@code "ProofsTest$L24NanLanes::sinhForm"}): {@code ProofsTest}
+   * checks its L24 children by it.
+   */
+  static boolean compiledAtCheck(String text, String level, String method) {
+    String name = "io.github.vecbricks.vfdlibm." + method;
     java.util.regex.Pattern compile = java.util.regex.Pattern.compile(
         "^\\s*\\d+\\s+(\\d+)\\s+b\\s+" + (level.isEmpty() ? "" : level + "\\s+")
-        + "io\\.github\\.vecbricks\\.vfdlibm\\.Hypot::hypot \\(");
+        + java.util.regex.Pattern.quote(name) + " \\(");
     java.util.Set<String> live = new java.util.HashSet<>();
     boolean checking = false;
     for (String line : text.lines().toList()) {
@@ -954,7 +964,7 @@ class HypotTest {
       java.util.regex.Matcher m = compile.matcher(line);
       if (m.find()) {
         live.add(m.group(1));
-      } else if (line.contains("vfdlibm.Hypot::hypot") && line.contains("made not entrant")) {
+      } else if (line.contains(name + " (") && line.contains("made not entrant")) {
         java.util.regex.Matcher id = java.util.regex.Pattern.compile("^\\s*\\d+\\s+(\\d+)\\s")
             .matcher(line);
         if (id.find() && live.remove(id.group(1)) && checking) {
