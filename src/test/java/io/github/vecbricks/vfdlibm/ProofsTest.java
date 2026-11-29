@@ -1606,4 +1606,164 @@ class ProofsTest {
     Oracle.assertUnary("l18 log1pBlended", width.species(), x -> Log1p.log1pBlended(x, null),
         StrictMath::log1p, xs);
   }
+
+  // L24: sinh's and cosh's ranges from 22 up in the vector, and the non-finite lanes' forms.
+
+  /** The word pair of o_threshold's neighbourhood: e_sinh.c line 74 and e_cosh.c lines 80-81. */
+  private static final int L24_HI = 0x408633ce;
+  private static final int L24_LO = 0x8fb9f87d;
+  private static final long L24_BITS = ((long) L24_HI << 32) | (L24_LO & 0xffff_ffffL);
+
+  /** The C's two-word test, with {@code lx} compared as the C does, as an {@code unsigned}. */
+  private static boolean l24CWindow(double x) {
+    int ix = (int) (bits(x) >>> 32) & 0x7fffffff;
+    int lx = (int) bits(x);
+    return ix < L24_HI || (ix == L24_HI && Integer.compareUnsigned(lx, L24_LO) <= 0);
+  }
+
+  /** The false hinge: {@code lx} compared as a signed {@code int}. */
+  private static boolean l24SignedLxWindow(double x) {
+    int ix = (int) (bits(x) >>> 32) & 0x7fffffff;
+    int lx = (int) bits(x);
+    return ix < L24_HI || (ix == L24_HI && lx <= L24_LO);
+  }
+
+  /** The 64 doubles each side of three boundaries of the window's words, both signs. */
+  private static double[] l24WindowInputs() {
+    double[] boundaries = {
+        Double.longBitsToDouble(L24_BITS),
+        Double.longBitsToDouble((long) L24_HI << 32),
+        Double.longBitsToDouble((long) (L24_HI + 1) << 32)
+    };
+    double[] xs = new double[0];
+    for (double boundary : boundaries) {
+      double[] near = Inputs.around(boundary, 64);
+      double[] negated = new double[near.length];
+      for (int i = 0; i < near.length; i++) {
+        negated[i] = -near[i];
+      }
+      xs = Inputs.concat(xs, near, negated);
+    }
+    return xs;
+  }
+
+  /**
+   * L24 (a): the C's two-word test is one signed compare of {@code |x|}'s 64 bits with {@code
+   * 0x408633CE_8FB9F87D}, on the doubles each side of that word, of {@code 0x408633CE_00000000}
+   * and of {@code 0x408633CF_00000000}, both signs, at every width.
+   */
+  @ParameterizedTest
+  @EnumSource(VectorWidth.class)
+  void l24WindowIsOneCompare(VectorWidth width) {
+    var species = width.species();
+    double[] inputs = l24WindowInputs();
+    int lanes = species.length();
+    // Padded with the last input to whole vectors, so no input is left out.
+    double[] xs = Arrays.copyOf(inputs, (inputs.length + lanes - 1) / lanes * lanes);
+    Arrays.fill(xs, inputs.length, xs.length, inputs[inputs.length - 1]);
+    int inside = 0;
+    int outside = 0;
+    for (int base = 0; base < xs.length; base += lanes) {
+      LongVector abs = Lanes.absBits(Lanes.bits(DoubleVector.fromArray(species, xs, base)));
+      boolean[] mask = abs.compare(VectorOperators.LE, L24_BITS).toArray();
+      for (int i = 0; i < lanes; i++) {
+        double x = xs[base + i];
+        assertEquals(l24CWindow(x), mask[i], Oracle.hex(x));
+        if (mask[i]) {
+          inside++;
+        } else {
+          outside++;
+        }
+      }
+    }
+    assertTrue(inside > 100 && outside > 100, "inside " + inside + ", outside " + outside);
+    // The edges themselves, through the vector compare: the last double inside and the first
+    // outside, both signs, in every lane.
+    for (double sign : new double[] {1.0, -1.0}) {
+      for (long edge : new long[] {L24_BITS, L24_BITS + 1}) {
+        DoubleVector x = DoubleVector.broadcast(species, sign * Double.longBitsToDouble(edge));
+        VectorMask<Long> mask = Lanes.absBits(Lanes.bits(x)).compare(VectorOperators.LE, L24_BITS);
+        assertEquals(edge == L24_BITS, mask.allTrue());
+        assertEquals(edge != L24_BITS, mask.not().allTrue());
+      }
+    }
+  }
+
+  /**
+   * L24 (a)'s false-hinge control: with {@code lx} compared as a signed {@code int} the test
+   * answers differently from the C's on at least one input, at {@code ix == 0x408633ce} for
+   * every {@code lx} below {@code 2^31}, so the check above would fail for it.
+   */
+  @Test
+  void l24FalseWindowHingeIsCaught() {
+    int differing = 0;
+    for (double x : l24WindowInputs()) {
+      int ix = (int) (bits(x) >>> 32) & 0x7fffffff;
+      boolean differs = l24CWindow(x) != l24SignedLxWindow(x);
+      if (differs) {
+        differing++;
+      }
+      int lx = (int) bits(x);
+      if (ix == L24_HI) {
+        // Every lx below 2^31 is inside for the C and outside for the signed form.
+        assertEquals(lx >= 0, differs, Oracle.hex(x));
+      } else {
+        assertFalse(differs, Oracle.hex(x));
+      }
+    }
+    assertTrue(differing > 0, "the signed-lx form agrees with the C on every input");
+  }
+
+  /**
+   * The eight NaN bit patterns of Varka's fixed vectors, then the two infinities: the C's
+   * non-finite lanes.
+   */
+  private static final long[] L24_NONFINITE = {
+      0x7ff8000000000000L, 0xfff8000000000000L, 0x7ff8000000000001L, 0xfff800000000beefL,
+      0x7ff0000000000001L, 0xfff0000000000001L, 0x7fffffffffffffffL, 0xffffffffffffffffL,
+      0x7ff0000000000000L, 0xfff0000000000000L
+  };
+
+  /** Each pattern in each lane position: the ten rotated by 0 to 9, 8 times over. */
+  private static double[] l24NonFiniteInputs() {
+    int count = L24_NONFINITE.length;
+    double[] xs = new double[8 * count * count];
+    int n = 0;
+    for (int repeat = 0; repeat < 8; repeat++) {
+      for (int rotation = 0; rotation < count; rotation++) {
+        for (int i = 0; i < count; i++) {
+          xs[n++] = Double.longBitsToDouble(L24_NONFINITE[(i + rotation) % count]);
+        }
+      }
+    }
+    return xs;
+  }
+
+  /**
+   * L24 (c), observed: the vector forms of the non-finite lanes, sinh's {@code x+x}, cosh's
+   * {@code x*x} and tanh's {@code one/x+one} and {@code one/x-one}, return the bits {@code
+   * StrictMath} returns, over the eight NaN patterns and the two infinities at every width. The
+   * tanh forms are both computed and selected by {@code x}'s sign, the C's {@code jx >= 0}. The
+   * check runs {@link #L24_WARMUP_PASSES} times, so that the vector bodies are compiled by the
+   * time of the last passes; the tier reached is not checked (L24 (c) says so).
+   */
+  @ParameterizedTest
+  @EnumSource(VectorWidth.class)
+  void l24NanLanesOfTheVectorForms(VectorWidth width) {
+    var species = width.species();
+    double[] xs = l24NonFiniteInputs();
+    for (int pass = 0; pass < L24_WARMUP_PASSES; pass++) {
+      Oracle.assertUnary("l24 sinh x+x", species, x -> x.add(x), StrictMath::sinh, xs);
+      Oracle.assertUnary("l24 cosh x*x", species, x -> x.mul(x), StrictMath::cosh, xs);
+      Oracle.assertUnary("l24 tanh one/x +- one", species, x -> {
+        DoubleVector one = DoubleVector.broadcast(species, 1.0);
+        DoubleVector quotient = one.div(x);
+        VectorMask<Double> negative =
+            Lanes.bits(x).compare(VectorOperators.LT, 0L).cast(species);
+        return quotient.add(one).blend(quotient.sub(one), negative);
+      }, StrictMath::tanh, xs);
+    }
+  }
+
+  private static final int L24_WARMUP_PASSES = 2000;
 }
