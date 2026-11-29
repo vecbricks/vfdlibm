@@ -20,7 +20,7 @@
 #
 # The host is one of epyc7763 (AMD EPYC 7763, the default), xeon8573c (Intel Xeon Platinum
 # 8573C), xeon6973p (Intel Xeon 6973P-C), epyc9v45 (AMD EPYC 9V45) or neoversen2 (Arm Neoverse
-# N2, GitHub's Arm runner, which has no timing result yet); bench/host.sh holds the keys and
+# N2, GitHub's Arm runner, with timings since 29 November 2026); bench/host.sh holds the keys and
 # each host's CPU string and runner. The keys are checked against this checkout's table, and
 # the run checks its machine against the <ref>'s, so the two should hold the same hosts.
 # bench/dispatch-epyc.sh is this script with the default host, kept for the calls written
