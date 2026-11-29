@@ -17,7 +17,9 @@ import jdk.incubator.vector.VectorSpecies;
 /**
  * Does the time of a compiled kernel depend on where its frame sits on the stack? It calls the
  * kernel, a {@link Runnable}, from stack depth 0, 1, 2, ... and prints the time per call at each
- * depth, then the depths at which the call took more than 1.5 times the median. With a kernel
+ * depth, then the depths at which the call took more than 1.25 times the median (--threshold). Depths up to
+ * about 1.2 times occur by chance on a shared machine, so run it twice and keep the depths that
+ * are slow in both launches. With a kernel
  * that spills 256-bit vectors, some positions of the frame make the call twice as slow on some
  * JDK builds and CPUs (vfdlibm issue 202); a kernel that spills nothing shows none.
  *
@@ -35,7 +37,7 @@ import jdk.incubator.vector.VectorSpecies;
  * {@code control} (a multiply-add per lane, no spill) or the name of a class with a public no-argument
  * constructor that implements {@code Runnable} (put it on the class path; it is the kernel);
  * {@code --bits} 128, 256 or 512 for the built-in kernels; {@code --depths} the deepest depth;
- * {@code --reps} calls per measurement; {@code -v} prints every depth. The windows it finds are a
+ * {@code --reps} calls per measurement; {@code --threshold} the ratio to the median (default 1.25); {@code --passes} how many times each depth is timed, in separate passes over all depths; {@code -v} prints every depth. The windows it finds are a
  * property of the JDK build, the CPU and the compiled frame, so read them for one of each.
  */
 public final class StackWindows {
@@ -219,7 +221,9 @@ public final class StackWindows {
     String name = "spill";
     int bits = 256;
     int depths = 600;
-    int reps = 2000;
+    int reps = 1000;
+    int passes = 4;
+    double threshold = 1.25;
     boolean verbose = false;
     for (int i = 0; i < args.length; i++) {
       switch (args[i]) {
@@ -227,6 +231,8 @@ public final class StackWindows {
         case "--bits" -> bits = Integer.parseInt(args[++i]);
         case "--depths" -> depths = Integer.parseInt(args[++i]);
         case "--reps" -> reps = Integer.parseInt(args[++i]);
+        case "--passes" -> passes = Integer.parseInt(args[++i]);
+        case "--threshold" -> threshold = Double.parseDouble(args[++i]);
         case "-v" -> verbose = true;
         default -> throw new IllegalArgumentException("unknown option " + args[i]);
       }
@@ -247,20 +253,24 @@ public final class StackWindows {
     }
     System.out.println("jvm: " + System.getProperty("java.vm.version") + " | " + jvmArgs);
     System.out.println("kernel: " + name + (name.equals("spill") || name.equals("control")
-        ? " at " + bits + " bits" : "") + ", depths 0.." + depths + ", " + reps + " calls each");
+        ? " at " + bits + " bits" : "") + ", depths 0.." + depths + ", " + reps + " calls each, " + passes + " passes");
     for (int i = 0; i < 40000; i++) {
       kernel.run();
     }
     time(reps);
+    // Every depth is timed once per pass and the passes run over all the depths in turn, so that a
+    // burst of noise on the machine (a browser, a build) would have to hit the same depth in every
+    // pass to show: the minimum over the passes is the depth's time.
     double[] ns = new double[depths + 1];
-    for (int d = 0; d <= depths; d++) {
-      double best = Double.MAX_VALUE;
-      for (int rep = 0; rep < 3; rep++) {
-        best = Math.min(best, descend(d, 1, 2, reps));
+    java.util.Arrays.fill(ns, Double.MAX_VALUE);
+    for (int pass = 0; pass < passes; pass++) {
+      for (int d = 0; d <= depths; d++) {
+        ns[d] = Math.min(ns[d], descend(d, 1, 2, reps));
       }
-      ns[d] = best;
-      if (verbose) {
-        System.out.printf("depth %d %.0f%n", d, best);
+    }
+    if (verbose) {
+      for (int d = 0; d <= depths; d++) {
+        System.out.printf("depth %d %.0f%n", d, ns[d]);
       }
     }
     double[] sorted = ns.clone();
@@ -269,7 +279,7 @@ public final class StackWindows {
     List<int[]> bands = new ArrayList<>();
     int slow = 0;
     for (int d = 0; d <= depths; d++) {
-      if (ns[d] > 1.5 * median) {
+      if (ns[d] > threshold * median) {
         slow++;
         if (!bands.isEmpty() && d - bands.get(bands.size() - 1)[1] <= 1) {
           bands.get(bands.size() - 1)[1] = d;
@@ -278,8 +288,8 @@ public final class StackWindows {
         }
       }
     }
-    System.out.printf("median %.0f ns per call; slow depths (more than 1.5 times the median): %d of %d%n",
-        median, slow, depths + 1);
+    System.out.printf("median %.0f ns per call; slow depths (more than %.2f times the median): %d of %d%n",
+        median, threshold, slow, depths + 1);
     StringBuilder b = new StringBuilder("bands:");
     for (int[] band : bands) {
       b.append(band[0] == band[1] ? " " + band[0] : " " + band[0] + "-" + band[1]);
