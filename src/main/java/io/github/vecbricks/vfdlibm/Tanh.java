@@ -54,12 +54,13 @@ import jdk.incubator.vector.VectorSpecies;
  * NaNs' aside, take {@code one - tiny}, and the sign is applied as the C's last line does, to every
  * lane but the tiny ones, which return before it.
  *
- * <p>The C's first branch, an infinity or a NaN ({@code ix >= 0x7ff00000}), returns {@code one/x+one}
- * for {@code jx >= 0} and {@code one/x-one} below; the port computes it in the vector as blends,
- * with no call ({@code PROOFS.md}, L24 (c), whose NaN lanes rest on an observation). Through the
- * release before this one these lanes were finished per lane by {@code StrictMath.tanh}: on an AVX2
- * host that branch, never taken by data without an infinity or a NaN, made the arm run at the
- * scalar loop's speed (issue 162). Every lane, the saturated and the non-finite ones included, is
+ * <p>The C's first branch, an infinity or a NaN ({@code ix >= 0x7ff00000}), returns {@code
+ * one/x+one} for {@code jx >= 0} and {@code one/x-one} below; the port computes it in the vector
+ * as blends, with no call ({@code PROOFS.md}, L24 (c), whose NaN lanes rest on an observation).
+ * Before this change on {@code main} these lanes were finished per lane by {@code
+ * StrictMath.tanh}: on an AVX2 host that branch, never taken by data without an infinity or a
+ * NaN, held the arm at the scalar loop's speed (issue 162; {@code bench/results/tanh-
+ * epyc7763-2026-11-29.txt}). Every lane, the saturated and the non-finite ones included, is
  * computed in the vector.
  *
  * <p>The C's {@code int} words stay in int lanes, as in {@code Sinh}: {@code jx} is the high
@@ -167,9 +168,9 @@ final class Tanh {
     result = result.blend(x.mul(DoubleVector.broadcast(species, ONE).add(x)), tiny);
 
     // Lines 61-63, the infinities and NaNs (ix >= 0x7ff00000): one/x+one for jx >= 0, one/x-one
-    // below, as blends in the vector, with no call and no per-lane step (PROOFS.md, L24 (c)). They are
-    // blended last: the C returns on them before any other line, and no other lane's value
-    // depends on them. Every lane of a vector is computed here, and the body calls nothing.
+    // below, as blends in the vector, with no call per lane and no per-lane step (PROOFS.md, L24
+    // (c)). They are blended last: the C returns on them before any other line, and no other
+    // lane's value depends on them. Every lane of a vector is computed here.
     VectorMask<Double> nonFinite = ix.compare(VectorOperators.GE, HX_NON_FINITE).cast(species);
     DoubleVector inverse = DoubleVector.broadcast(species, ONE).div(x);
     DoubleVector plus = inverse.add(ONE);

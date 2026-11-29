@@ -505,15 +505,16 @@ class TanhTest {
   }
 
   /**
-   * L24 (c)'s observed hinge in every JIT mode: lines 61-63 are blends whose NaN lanes are the vector
-   * {@code one/x} and its sum, and which NaN a division or a sum returns is fixed by neither IEEE
-   * 754 nor the JLS. So the vector port runs over {@link #nonFiniteInputs} in a JVM per mode, at
-   * every width the host has, against {@code StrictMath.tanh} by raw bits (a NaN's bits too, each
-   * lane having one NaN at most). A division or a sum that returned a canonical NaN, or dropped a
-   * NaN's sign or payload, fails it. In the compiled modes the child makes 15,000 unchecked calls
-   * under {@code -Xbatch} first, and the compile log must show {@code Tanh::tanh} compiled at the
-   * mode's tier and not thrown away before the checked pass; interpreted, one checked pass.
-   * {@code HypotTest}'s children, as there: the parent's width options go to them.
+   * L24 (c)'s observed hinge in every JIT mode: lines 61-63 are blends whose NaN lanes are the
+   * vector {@code one/x} and its sum, and which NaN a division or a sum returns is fixed by
+   * neither IEEE 754 nor the JLS. So the vector port runs over {@link #nonFiniteInputs} in a JVM
+   * per mode, at every width the host has, against {@code StrictMath.tanh} by raw bits (a NaN's
+   * bits too, each lane having one NaN at most). A division or a sum that returned a canonical
+   * NaN, or dropped a NaN's sign or payload, fails it. In the compiled modes the child makes
+   * 15,000 unchecked calls under {@code -Xbatch} first, and the compile log must show {@code
+   * Tanh::tanh} compiled at the mode's tier and not thrown away before the checked pass;
+   * interpreted, one checked pass. {@code HypotTest}'s children, as there: the parent's width
+   * options go to them.
    */
   @ParameterizedTest
   @EnumSource(HypotTest.JitMode.class)
@@ -624,7 +625,8 @@ class TanhTest {
         Inputs.magnitudes(9811L, 1 << 14, -60, -20),
         Inputs.uniform(9812L, 1 << 14, 16.0, 22.0),
         Inputs.uniform(9813L, 1 << 14, -22.0, -16.0),
-        Inputs.uniform(9814L, 1 << 16, 1.0, 19.0));
+        Inputs.uniform(9814L, 1 << 16, 1.0, 19.0),
+        nonFiniteInputs(9815L, 1));
   }
 
   @ParameterizedTest

@@ -26,11 +26,11 @@ import org.openjdk.jmh.annotations.Warmup;
 
 /**
  * tanh over an array of 1024 doubles: the scalar {@code StrictMath.tanh} loop and {@link
- * Tanh#tanh}, the one arm ({@code VFdlibm.tanh} runs it; every lane, an infinity or a NaN included,
- * is computed in the vector), at 256 and 512 bits and at the host's preferred species. 128 bits is left
- * out: on x86 C2 lowers no mask at two 64-bit lanes, so every 128-bit arm boxes (SKILLS.md). On a
- * host without 512-bit vectors the 512-bit benchmark runs in software and measures nothing
- * useful.
+ * Tanh#tanh}, the one arm ({@code VFdlibm.tanh} runs it; every lane, an infinity or a NaN
+ * included, is computed in the vector), at 256 and 512 bits and at the host's preferred species.
+ * 128 bits is left out: on x86 C2 lowers no mask at two 64-bit lanes, so every 128-bit arm boxes
+ * (SKILLS.md). On a host without 512-bit vectors the 512-bit benchmark runs in software and
+ * measures nothing useful.
  *
  * <p>{@code inputs} picks the data: {@code common} draws from {@code (-25, 25)}, which holds both
  * forms of s_tanh.c ({@code |x| < 1} and from it on), with every {@code k} of the expm1 core up to

@@ -1394,7 +1394,7 @@ s_tanh.c returns `one/x+one` or `one/x-one` for a non-finite `x` (lines 61-63); 
 `z = one - two/(t+two)` with `t = expm1(two*fabs(x))` from `|x| = 1` on (70-72) and `z =
 -t/(t+two)` with `t = expm1(-two*fabs(x))` below it (74-75); from 22 up `z = one - tiny` (79); and
 it returns `z` for `jx >= 0` and `-z` otherwise (81). Line numbers in this section are
-`reference/fdlibm-5.3/s_tanh.c`'s. The port computes every finite lane in the vector in the C's
+`reference/fdlibm-5.3/s_tanh.c`'s. The port computes every lane in the vector in the C's
 order, with no fused multiply-add and no reassociation. It departs from the C's text in two
 places, one `expm1Core` call where the C makes two and one division shared by the two forms, and
 both are **L23** below, which rests on L13's blend argument and on expm1's L10 and L11. Where
@@ -1404,17 +1404,19 @@ else its text is not the C's:
   by the compiler (a constant expression of `double`s, JLS 15.29, rounded as at run time); it is
   `1.0`, which `TanhTest.constantsAreTheSourcesBits` pins.
 - The sign of line 81 is the vector's `NEG` of `z` under the mask `jx < 0`, an exact negation on
-  every lane it keeps (none is a `NaN`), and the tiny lanes' `x*(one+x)` is blended over it, since
+  every lane it keeps (none is a `NaN`: a NaN lane's value is overwritten by the last blend), and
+  the tiny lanes' `x*(one+x)` is blended over it, since
   the C returns them before line 81.
 - The lanes of `ix >= 0x7ff00000`, the infinities and the NaNs (lines 61-63), are blends in the
   vector: `one/x+one` under `jx >= 0` and `one/x-one` under `jx < 0`, blended last over every other
-  lane's value, as the C returns on them first. Through the release before this change they were
-  finished per lane by `StrictMath.tanh`, as sinh finishes its own; on an AVX2 host that never-taken
-  branch cost the arm 1.7 times its time (issue 162). Their infinities are exact (R4: `one/inf` is
-  `0` of the sign of `x`, and `0+one`, `-0-one` are `1` and `-1`), and their NaNs are **L24 (c)**'s
-  observation, which now holds for `vfdlibm`'s own port too: a NaN made in the vector, whose payload
-  and sign IEEE leaves open, and which `TanhTest.nonFiniteLanesAreStrictMathInEveryJitMode` checks
-  against `StrictMath.tanh` in every JIT mode and at every width the host has.
+  lane's value, as the C returns on them first. Before this change on `main` they were finished per
+  lane by `StrictMath.tanh`, as sinh finishes its own; on an AVX2 host that never-taken branch held
+  the arm at the scalar loop's speed (issue 162; `bench/results/tanh-epyc7763-2026-11-29.txt`).
+  Their infinities are exact (R4: `one/inf` is `0` of the sign of `x`, and `0+one`, `-0-one` are
+  `1` and `-1`), and their NaNs are **L24 (c)**'s observation, which now holds for `vfdlibm`'s own
+  port too: a NaN made in the vector, whose payload and sign IEEE leaves open, and which
+  `TanhTest.nonFiniteLanesAreStrictMathInEveryJitMode` checks against `StrictMath.tanh` in every
+  JIT mode and at every width the host has.
 
 **L13 for tanh.** H1 (selection) holds: every mask is the C's compare on the same `ix` (`ix <
 0x40360000`, `ix < 0x3c800000`, `ix >= 0x3ff00000`, `ix >= 0x7ff00000`) or on `jx` (`jx < 0`),
