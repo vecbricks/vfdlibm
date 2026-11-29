@@ -1,8 +1,8 @@
 name: Nightly
 
 # The nightly correctness run (SKILLS.md, "The nightly sweep and fuzz"): every arm of exp,
-# expm1, log, log10, log1p, sinh, cosh, atan, asin, acos, atan2, hypot and pow, unmasked and
-# masked, compared with StrictMath by raw bits (a lane of two NaNs of atan2, hypot or pow by
+# expm1, log, log10, log1p, sinh, cosh, tanh, atan, asin, acos, atan2, hypot and pow, unmasked
+# and masked, compared with StrictMath by raw bits (a lane of two NaNs of atan2, hypot or pow by
 # PairBits).
 #
 # - sweep (x86): every one of the 2^32 high words with three low words each (Sweep.java) at
@@ -139,12 +139,9 @@ jobs:
           FAULT: ${{ inputs.fault }}
         run: |
           # Every function of the night: each matrix and each check below reads this list, so a
-          # new port is added here (and in `reach`, if it computes through another port).
-          # Follow-up: tanh is left out of `all`, though Nightly, Sweep, Fuzz and dev/nightly.sh
-          # take it, because a fourteenth function makes the documented dispatch of 16 shards
-          # with pair-passes both 272 jobs, past the 256 a matrix holds (below). The follow-up
-          # adds tanh here and routes expm1's three faults in `reach` to tanh as well.
-          all='exp expm1 log log10 log1p sinh cosh atan asin acos atan2 hypot pow'
+          # new port is added here (and in `reach`, if it computes through another port), once
+          # the 256-job check below has been re-read for it.
+          all='exp expm1 log log10 log1p sinh cosh tanh atan asin acos atan2 hypot pow'
           # The functions of `all` that take two arguments: atan2, hypot and pow. A port of another
           # is added here as well as to `all`, and each sweep matrix then has an entry for each
           # argument the night sweeps (PAIR_PASSES); one rotation serves them all.
@@ -190,27 +187,28 @@ jobs:
           # The run then checks only the functions the fault reaches, of those asked for, so
           # that its mismatches are expected from the fault. A port's faults reach its own
           # function and every function that computes through it, by fault: log10 computes
-          # through Log.logCore, where log's faults are, and sinh through Expm1.expm1Core, whose
-          # faults reach it but expm1.thresholdMoved (sinh's k stops at 32, below the k = 56 it
-          # moves) and expm1.guardMissesFilter (the guarded arm's own); cosh through Exp.expCore,
-          # whose dropCorrection and constantOffByOneUlp reach it, but not thresholdMoved (the
-          # subnormal scale-back, which expCore leaves out) or dropKForcing (the word of 0.5 ln2,
-          # which is cosh's small range, computed from expm1's lines and not from exp); atan2
-          # through Atan.atan: Atan2Test, run by hand under each of atan's three faults (dropLo,
-          # splitMoved, hiOneUlpOff), failed under each, so they are sent to atan2 too. Whether
-          # the night's own atan2 jobs find each is not checked. hypot and pow compute through no
-          # other port (Hypot.java and Pow.java call none), and no port computes through them, so
-          # each of their faults reaches its own function alone, by the default case.
+          # through Log.logCore, where log's faults are, sinh and tanh through Expm1.expm1Core,
+          # whose faults reach both but expm1.thresholdMoved (sinh's k stops at 32, below the
+          # k = 56 it moves, and tanh's argument reaches k = 56 only from |x| of about 19.2 up,
+          # where its result is 1 in either form) and expm1.guardMissesFilter (the guarded arm's
+          # own; TanhTest, run by hand under each of the five, failed under the other three; of
+          # tanh's jobs only the fuzz finds dropKForcing, whose one high word the sweep meets
+          # with three low words, SKILLS.md "What the tanh port taught");
+          # cosh through Exp.expCore, whose dropCorrection and constantOffByOneUlp reach it, but
+          # not thresholdMoved (the subnormal scale-back, which expCore leaves out) or
+          # dropKForcing (the word of 0.5 ln2, which is cosh's small range, computed from expm1's
+          # lines and not from exp); atan2 through Atan.atan: Atan2Test, run by hand under each of
+          # atan's three faults (dropLo, splitMoved, hiOneUlpOff), failed under each, so they are
+          # sent to atan2 too. Whether the night's own atan2 jobs find each is not checked. hypot
+          # and pow compute through no other port (Hypot.java and Pow.java call none), and no port
+          # computes through them, so each of their faults reaches its own function alone, by the
+          # default case.
           reach() {
             case "$1" in
               atan.*) echo 'atan atan2' ;;
               log.*) echo 'log log10' ;;
-              # Follow-up: these three reach tanh too, which computes through Expm1.expm1Core
-              # (TanhTest fails under each, SKILLS.md "What the tanh port taught"); tanh is left
-              # out while it is not in `all` (the 256-job cap, above). The follow-up makes this
-              # 'expm1 sinh tanh' when it adds tanh to `all`.
               expm1.dropCorrection | expm1.constantOffByOneUlp | expm1.dropKForcing)
-                echo 'expm1 sinh' ;;
+                echo 'expm1 sinh tanh' ;;
               exp.dropCorrection | exp.constantOffByOneUlp) echo 'exp cosh' ;;
               *) echo "${1%%.*}" ;;
             esac
@@ -241,29 +239,36 @@ jobs:
             fault_args="-Dvfdlibm.fault=$FAULT"
           fi
           # A matrix holds at most 256 jobs, one per function and shard of the run: with all of
-          # today's 13 functions (ten of one argument, and atan2, hypot and pow, of which a night
-          # sweeps one argument each, two with pair-passes both), 16 shards are 208 (256 with both,
-          # exactly the cap, so a further function of either kind is refused there), and 32 shards
-          # are 416 (480), past it, so the 256-job check in the loop below refuses 32 shards of all
-          # thirteen (eight functions fit at 32, nine do not). A function of two arguments is an
-          # entry for each argument a night sweeps (once or twice by PAIR_PASSES), so it counts for
-          # that many in the check. A stripe count (nights or slice-nights times shards) is at most
-          # Sweep's 4096 chunks.
+          # today's 14 functions (eleven of one argument, and atan2, hypot and pow, of which a
+          # night sweeps one argument each, two with pair-passes both), 16 shards are 224, and 272
+          # with both, past it, as 32 shards are 448 (544): the 256-job check in the loop below
+          # refuses those before any matrix is made (eight functions fit at 32, nine do not). All
+          # fourteen at 16 shards with both arguments are two dispatches: pair-passes 1 (224 jobs),
+          # then, once it has finished (a group holds one pending run, and a newer one cancels
+          # it), pair-passes 2 with functions=atan2,hypot,pow and the first's seed, night and
+          # slice-night (48); or one with both at 8 shards (136). A function of two
+          # arguments is an entry for each argument a night sweeps (once or twice by PAIR_PASSES),
+          # so it counts for that many in the check. A stripe count (nights or slice-nights times
+          # shards) is at most Sweep's 4096 chunks.
           case "$PAIR_PASSES" in
             alternate | 1 | 2) pair_count=1 ;;
             both) pair_count=2 ;;
             *) echo "::error::pair-passes takes alternate, both, 1 or 2, not '$PAIR_PASSES'"
                exit 1 ;;
           esac
-          count=0
+          # `single` counts one entry for each function, what pair-passes 1 or 2 would make, and
+          # `run_pairs` lists the run's functions of two arguments, both for the refusal below.
+          count=0 single=0 run_pairs=''
           for f in $functions; do
+            single=$((single + 1))
             case " $pairs " in
-              *" $f "*) count=$((count + pair_count)) ;;
+              *" $f "*) count=$((count + pair_count)); run_pairs="$run_pairs${run_pairs:+,}$f" ;;
               *) count=$((count + 1)) ;;
             esac
           done
           for n in "$NIGHTS" "$SLICE_NIGHTS"; do
-            for s in "$SHARDS" "$ARM_SHARDS"; do
+            for input in shards arm-shards; do
+              if [ "$input" = shards ]; then s="$SHARDS"; else s="$ARM_SHARDS"; fi
               if ! pow2 "$n" || ! pow2 "$s" || [ "$s" -gt 32 ] || [ $((n * s)) -gt 4096 ]; then
                 why="$(hint "$n")"; why="${why:-$(hint "$s")}"
                 echo "::error::nights, slice-nights and the shards take powers of two, the" \
@@ -272,8 +277,14 @@ jobs:
                 exit 1
               fi
               if [ $((count * s)) -gt 256 ]; then
-                echo "::error::$s shards of $count functions are $((count * s)) jobs, past the" \
-                  "256 a matrix holds"
+                why=''
+                if [ "$PAIR_PASSES" = both ] && [ $((single * s)) -le 256 ]; then
+                  why="; for both arguments, dispatch pair-passes 1, then, once it has finished,"
+                  why="$why pair-passes 2 with functions=$run_pairs and its seed, night and"
+                  why="$why slice-night"
+                fi
+                echo "::error::$input $s makes $((count * s)) jobs, $count entries a shard," \
+                  "past the 256 a matrix holds$why"
                 exit 1
               fi
             done
