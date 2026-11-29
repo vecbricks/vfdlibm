@@ -11,6 +11,7 @@ package io.github.vecbricks.vfdlibm;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.lang.management.ManagementFactory;
@@ -462,6 +463,136 @@ class TanhTest {
   }
 
   // ---------------------------------------------------------------------------------------------
+  // L24 (c): the non-finite lanes as blends
+  // ---------------------------------------------------------------------------------------------
+
+  /**
+   * The inputs of L24 (c): every infinity and NaN of {@link #nonFinitePatterns()} at every lane
+   * position of a block of {@code 16} lanes, the other lanes finite and drawn over the ranges of
+   * both forms, the saturated lanes and the tiny ones, from {@code seed}.
+   */
+  static double[] nonFiniteInputs(long seed, int blocksPerPattern) {
+    java.util.SplittableRandom random = new java.util.SplittableRandom(seed);
+    long[] patterns = nonFinitePatterns();
+    double[] xs = new double[patterns.length * 16 * blocksPerPattern * 16];
+    int n = 0;
+    for (long bits : patterns) {
+      for (int pos = 0; pos < 16; pos++) {
+        for (int block = 0; block < blocksPerPattern; block++) {
+          for (int lane = 0; lane < 16; lane++) {
+            double finite = switch (random.nextInt(4)) {
+              case 0 -> random.nextDouble(-1.0, 1.0);
+              case 1 -> random.nextDouble(-30.0, 30.0);
+              case 2 -> Math.scalb(random.nextDouble(1.0, 2.0), -random.nextInt(70));
+              default -> random.nextBoolean() ? 25.0 : -0.0;
+            };
+            xs[n++] = lane == pos ? Double.longBitsToDouble(bits) : finite;
+          }
+        }
+      }
+    }
+    return xs;
+  }
+
+  /** Both infinities, and NaNs of both signs, quiet and signalling, with several payloads. */
+  static long[] nonFinitePatterns() {
+    return new long[] {
+      0x7ff0000000000000L, 0xfff0000000000000L, 0x7ff8000000000000L, 0xfff8000000000000L,
+      0x7ff0000000000001L, 0xfff0000000000001L, 0x7ff4000000000000L, 0xfff4000000000000L,
+      0x7fffffffffffffffL, 0xffffffffffffffffL, 0x7ff8000000000001L, 0xfff8000000000001L,
+      0x7ff123456789abcdL, 0xfff123456789abcdL, 0x7ffc00000000dd77L, 0xfffc00000000dd77L
+    };
+  }
+
+  /**
+   * L24 (c)'s observed hinge in every JIT mode: lines 61-63 are blends whose NaN lanes are the vector
+   * {@code one/x} and its sum, and which NaN a division or a sum returns is fixed by neither IEEE
+   * 754 nor the JLS. So the vector port runs over {@link #nonFiniteInputs} in a JVM per mode, at
+   * every width the host has, against {@code StrictMath.tanh} by raw bits (a NaN's bits too, each
+   * lane having one NaN at most). A division or a sum that returned a canonical NaN, or dropped a
+   * NaN's sign or payload, fails it. In the compiled modes the child makes 15,000 unchecked calls
+   * under {@code -Xbatch} first, and the compile log must show {@code Tanh::tanh} compiled at the
+   * mode's tier and not thrown away before the checked pass; interpreted, one checked pass.
+   * {@code HypotTest}'s children, as there: the parent's width options go to them.
+   */
+  @ParameterizedTest
+  @EnumSource(HypotTest.JitMode.class)
+  void nonFiniteLanesAreStrictMathInEveryJitMode(HypotTest.JitMode mode) throws Exception {
+    List<String> width = ManagementFactory.getRuntimeMXBean().getInputArguments().stream()
+        .filter(a -> a.startsWith("-XX:MaxVectorSize=") || a.startsWith("-XX:UseAVX=")).toList();
+    boolean interpreted = mode == HypotTest.JitMode.INTERPRETER;
+    int preferred = DoubleVector.SPECIES_PREFERRED.vectorBitSize();
+    for (int bits = 128; bits <= preferred; bits *= 2) {
+      List<String> options = new ArrayList<>(width);
+      if (!interpreted) {
+        options.addAll(List.of("-Xbatch", "-XX:+PrintCompilation"));
+      }
+      String text = HypotTest.runInJvm(NonFiniteLanes.class, "tanh non-finite lanes, " + bits
+          + " bits", mode, options,
+          List.of("1", interpreted ? "0" : "15000", Integer.toString(bits)));
+      HypotTest.assertRanInModeAndPassed(mode, text);
+      if (!interpreted) {
+        String level = switch (mode) {
+          case C1_ONLY -> "1";
+          case C2_ONLY -> "";
+          default -> "4";
+        };
+        assertTrue(HypotTest.compiledAtCheck(text, level, "Tanh::tanh"),
+            mode + ", " + bits + " bits: Tanh::tanh was not compiled at its tier when checked");
+      }
+    }
+  }
+
+  /**
+   * The child of {@link #nonFiniteLanesAreStrictMathInEveryJitMode}: args are the checked passes,
+   * the unchecked warm-up calls made before them, and the width in bits.
+   */
+  static final class NonFiniteLanes {
+    private NonFiniteLanes() {}
+
+    public static void main(String[] args) {
+      int passes = Integer.parseInt(args[0]);
+      int warmCalls = Integer.parseInt(args[1]);
+      VectorSpecies<Double> species =
+          VectorSpecies.of(double.class, VectorShape.forBitSize(Integer.parseInt(args[2])));
+      System.out.println("jvm: " + ManagementFactory.getRuntimeMXBean().getInputArguments()
+          + " | " + System.getProperty("java.vm.info"));
+      double[] xs = nonFiniteInputs(9200L, 2);
+      int n = species.length();
+      int calls = 0;
+      while (calls < warmCalls) {
+        for (int j = 0; j + n <= xs.length && calls < warmCalls; j += n, calls++) {
+          VFdlibm.tanh(DoubleVector.fromArray(species, xs, j));
+        }
+      }
+      System.out.println("warm-up: " + calls + " calls, unchecked");
+      System.out.println("checking pass");
+      boolean failed = false;
+      for (int pass = 1; pass <= passes; pass++) {
+        try {
+          Oracle.assertUnary("VFdlibm.tanh", species, VFdlibm::tanh, StrictMath::tanh, xs);
+          System.out.println("pass " + pass + ": " + xs.length + " inputs at "
+              + species.vectorBitSize() + " bits");
+        } catch (AssertionError e) {
+          System.out.println("pass " + pass + ": " + e.getMessage());
+          failed = true;
+        }
+      }
+      System.out.println(failed ? "result: FAILED" : "result: ok");
+      System.exit(failed ? 1 : 0);
+    }
+  }
+
+  /** The non-finite lanes at every width the test JVM has, in this JVM, unmasked and masked. */
+  @ParameterizedTest
+  @EnumSource(VectorWidth.class)
+  void nonFiniteLanes(VectorWidth width) {
+    double[] xs = nonFiniteInputs(9201L, 1);
+    assertTanh(width.species(), xs);
+    assertTanhMasked(width.species(), xs, 9202L);
+  }
+
+  // ---------------------------------------------------------------------------------------------
   // Planted faults
   // ---------------------------------------------------------------------------------------------
 
@@ -470,13 +601,15 @@ class TanhTest {
    * over {@link #faultRunInputs()} at every width the host has. The split moved to 2 shows in
    * the lanes of {@code [1, 2)}; the tiny word moved to {@code 2^-28} in the lanes of {@code
    * [2^-53, 2^-28)}; the 22 moved to 16 in the lanes of {@code [16, 19.06)}; the numerator {@code
-   * two} one ulp up in some lanes of {@code [1, 19)}. Each was sized on 2^22 draws before it was
-   * wired ({@link Tanh}).
+   * two} one ulp up in some lanes of {@code [1, 19)}; line 63's {@code one/x-one} as line 62's
+   * {@code one/x+one} in every negative infinity. Each was sized on 2^22 draws before it was wired
+   * ({@link Tanh}).
    */
   static Map<String, Executable> faultCatchers() {
     Map<String, Executable> catchers = new LinkedHashMap<>();
     for (String fault : new String[] {
-        Tanh.SPLIT_MOVED, Tanh.TINY_MOVED, Tanh.THRESHOLD_MOVED, Tanh.TWO_ONE_ULP_OFF}) {
+        Tanh.SPLIT_MOVED, Tanh.TINY_MOVED, Tanh.THRESHOLD_MOVED, Tanh.TWO_ONE_ULP_OFF,
+        Tanh.NON_FINITE_SIGN_DROPPED}) {
       catchers.put(fault, () -> forEachWidth(species -> ARMS.forEach((name, arm) ->
           PlantedFaultTest.assertCaught(fault, () -> Oracle.assertUnary(
               name, species, x -> arm.apply(x, null), StrictMath::tanh, faultRunInputs())))));

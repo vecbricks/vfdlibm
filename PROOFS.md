@@ -1406,11 +1406,15 @@ else its text is not the C's:
 - The sign of line 81 is the vector's `NEG` of `z` under the mask `jx < 0`, an exact negation on
   every lane it keeps (none is a `NaN`), and the tiny lanes' `x*(one+x)` is blended over it, since
   the C returns them before line 81.
-- The lanes of `ix >= 0x7ff00000`, the infinities and the NaNs (lines 61-63), are finished per lane
-  by `StrictMath.tanh`, which is the C, as sinh finishes its own: no computation of the port is in
-  them, and so no kept lane of `vfdlibm`'s own port is a `NaN` made in the vector, and L13's
-  exception for a `NaN`'s payload does not arise there.
-  Varka computes `one/x+one` and `one/x-one` in the vector instead: L24 (c), "for Varka's form".
+- The lanes of `ix >= 0x7ff00000`, the infinities and the NaNs (lines 61-63), are blends in the
+  vector: `one/x+one` under `jx >= 0` and `one/x-one` under `jx < 0`, blended last over every other
+  lane's value, as the C returns on them first. Through the release before this change they were
+  finished per lane by `StrictMath.tanh`, as sinh finishes its own; on an AVX2 host that never-taken
+  branch cost the arm 1.7 times its time (issue 162). Their infinities are exact (R4: `one/inf` is
+  `0` of the sign of `x`, and `0+one`, `-0-one` are `1` and `-1`), and their NaNs are **L24 (c)**'s
+  observation, which now holds for `vfdlibm`'s own port too: a NaN made in the vector, whose payload
+  and sign IEEE leaves open, and which `TanhTest.nonFiniteLanesAreStrictMathInEveryJitMode` checks
+  against `StrictMath.tanh` in every JIT mode and at every width the host has.
 
 **L13 for tanh.** H1 (selection) holds: every mask is the C's compare on the same `ix` (`ix <
 0x40360000`, `ix < 0x3c800000`, `ix >= 0x3ff00000`, `ix >= 0x7ff00000`) or on `jx` (`jx < 0`),
@@ -1523,8 +1527,9 @@ and answers `StrictMath.exp` of that operand. (c) *Observed, not proven.* The no
 `x+x` (sinh, line 56), `x*x` (cosh, line 59) and `one/x+one` and `one/x-one` (tanh, lines 62 and
 63) computed in the vector return the bits `StrictMath` returns on the NaNs and the infinities,
 NaN payload and sign included.
-This is for Varka's form: `vfdlibm`'s own `Sinh`, `Cosh` and `Tanh` finish those lanes per lane
-with `StrictMath` and compute none of (b) or (c).
+This is for Varka's form, and for (c) it is `vfdlibm`'s own `Tanh`'s as well, which computes its
+non-finite lanes as `one/x+one` and `one/x-one` blended in the vector (issue 162); `vfdlibm`'s own
+`Sinh` and `Cosh` finish those lanes per lane with `StrictMath` and compute none of (b) or (c).
 
 **Hypotheses.** H1: `x` is any double. H2: the words are the C's: `ix = __HI(x)&0x7fffffff`, and
 `lx` the low word of `x` (`*(((*(unsigned*)&one)>>29) + (unsigned*)&x)` reads word 0 of `one` (its
@@ -1605,6 +1610,16 @@ vectors hold the eight patterns on its emitted kernels.
   `StrictMath.sinh`, `StrictMath.cosh` and `StrictMath.tanh` by raw bits. In the compiled modes
   the child makes 15,000 unchecked calls of each form under `-Xbatch` first, and its compile log
   must show each form compiled at the mode's tier through the checked pass.
+- `TanhTest.nonFiniteLanesAreStrictMathInEveryJitMode`, (c) for the port itself: `VFdlibm.tanh`
+  over sixteen patterns (both infinities, and NaNs of both signs, quiet and signalling, with
+  payloads), each in every lane position of a block of 16 among finite lanes, in a JVM per JIT mode
+  and per width the host has, the parent's width options passed on, against `StrictMath.tanh` by
+  raw bits; in the compiled modes 15,000 unchecked calls under `-Xbatch` first, and the compile log
+  must show `Tanh::tanh` compiled at the mode's tier and not thrown away before the checked pass.
+  `TanhTest.nonFiniteLanes` checks the same inputs, unmasked and masked, at every width of the test
+  JVM. **Planted fault.** `tanh.nonFiniteSignDropped` (`Tanh.NON_FINITE_SIGN_DROPPED`) gives a
+  negative infinity line 62's `one/x+one`, so `1` for `-1`; `TanhTest.faultCatchers` requires the
+  port to fail on the fault run's inputs with it planted, at every width.
 
 **Encoding.** None, as L22: (a) is an order of bits, checked on the doubles around its words, (b)
 is L13's selection, and (c) is observation.

@@ -26,8 +26,8 @@ import org.openjdk.jmh.annotations.Warmup;
 
 /**
  * tanh over an array of 1024 doubles: the scalar {@code StrictMath.tanh} loop and {@link
- * Tanh#tanh}, the one arm ({@code VFdlibm.tanh} runs it, with every lane of an infinity or a NaN
- * finished per lane), at 256 and 512 bits and at the host's preferred species. 128 bits is left
+ * Tanh#tanh}, the one arm ({@code VFdlibm.tanh} runs it; every lane, an infinity or a NaN included,
+ * is computed in the vector), at 256 and 512 bits and at the host's preferred species. 128 bits is left
  * out: on x86 C2 lowers no mask at two 64-bit lanes, so every 128-bit arm boxes (SKILLS.md). On a
  * host without 512-bit vectors the 512-bit benchmark runs in software and measures nothing
  * useful.
@@ -36,10 +36,12 @@ import org.openjdk.jmh.annotations.Warmup;
  * forms of s_tanh.c ({@code |x| < 1} and from it on), with every {@code k} of the expm1 core up to
  * 63 on the lanes whose {@code t} is kept, and the saturated lanes from 22 up, which are computed
  * in the vector too (their core runs on {@code 2|x|} up to 50, {@code k} up to 72, and is
- * discarded); no lane takes the per-lane finish, and but by a chance of about 2^-60 none the tiny
+ * discarded); no lane is non-finite, and but by a chance of about 2^-60 none takes the tiny
  * return below {@code 2^-55}, whose operations every vector computes anyway. {@code mixed}
  * replaces one input in 16 with a rare one ({@code +inf}, {@code -inf} or a NaN, quiet or
- * signalling: the C's first branch, the one rare path), so many vectors hold one.
+ * signalling: the C's first branch), so many vectors hold one. Until the non-finite lanes became
+ * blends, {@code common} read the arm at the scalar loop's speed on an AVX2 host and {@code mixed}
+ * faster, since an arm whose rare branch was never taken compiled to slower code there.
  *
  * <p>The vector form is larger than C2 inlines by default ({@code FreqInlineSize}), so a call
  * from the loop may pass boxed vectors. Varka emits the sequence inline instead; to measure that,
@@ -48,9 +50,8 @@ import org.openjdk.jmh.annotations.Warmup;
  * <p>{@code bench/alloc-check.py} runs the vector benchmarks named {@code *256}, {@code
  * *Preferred} and {@code *Max} on {@code common} and {@code mixed} inputs and fails if any
  * allocates, which means the body boxed. The {@code *Max} row is at {@code
- * DoubleVector.SPECIES_MAX}, where the finish writes out its first eight lanes with constant
- * indices and a loop takes any past eight. No file under {@code bench/results/} reads these rows
- * yet.
+ * DoubleVector.SPECIES_MAX}. The {@code tanh-*-2026-11-29.txt} files under {@code bench/results/}
+ * time the arm before its non-finite lanes became blends.
  */
 @State(Scope.Thread)
 @BenchmarkMode(Mode.AverageTime)

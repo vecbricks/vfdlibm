@@ -1579,18 +1579,26 @@ mnemonic); the other operations count the same at both widths.
   The kept arguments lie in `(-2, -2^-54]` and `[2, 44)`, none of expm1's early returns; that is
   the port's one hinge (`PROOFS.md`, L23), and `TanhTest.falseHingesAreCaught` shows the check
   failing for a tiny word one lower, a split at 32 and a limit at 368.
-- **Every finite lane in the vector; only the non-finite ones per lane.** The saturated range
-  from 22 up is a constant, `one - tiny`, and the sign, so it is blended rather than finished.
-  The infinities and NaNs, the C's first branch (`one/x+-one`), are finished by `StrictMath.tanh`:
-  computing them in the vector would make a kept `NaN` in the vector, whose payload IEEE leaves
-  open, and need an observation like hypot's L22. CI's `bench/alloc-check.py` holds
+- **Every lane in the vector, the non-finite ones as blends.** The saturated range from 22 up is a
+  constant, `one - tiny`, and the sign, so it is blended rather than finished. The infinities and
+  NaNs, the C's first branch (`one/x+-one`), were finished per lane by `StrictMath.tanh` at first,
+  and are `one/x+one` and `one/x-one` blended in the vector now, on L24 (c)'s observation (below).
+  CI's `bench/alloc-check.py` holds
   `TanhBenchmark`'s rows; `tanh-epyc7763-2026-11-29.txt` and
   `tanh-epyc9v45-2026-11-29.txt` read them.
-- **On AVX2 the vector arm does not beat the scalar loop on common data.** The EPYC 7763 reads
-  `StrictMath` over `tanh` at 0.95x to 0.96x on common data (about 1.05 times the time) and 1.32x
-  to 1.34x on mixed data, in a run and its re-run, at 256 bits, at the preferred species and at
-  `SPECIES_MAX`; the EPYC 9V45 (AVX-512), one run, reads 3.00x and 1.78x at the preferred species.
-  The cause is not established here, and no document should say `tanh` is faster on AVX2.
+- **A rare branch with a call in it, never taken, held the AVX2 arm at the scalar loop's speed.**
+  `tanh-epyc7763-2026-11-29.txt` reads `StrictMath` over the arm at 0.95x to 0.96x on common data
+  and 1.32x to 1.34x on mixed data, where the AVX-512 host reads 3.00x and 1.78x
+  (`tanh-epyc9v45-2026-11-29.txt`). Diagnostic variants of the arm (the body without the finish, a
+  branch with no call, a branch with only the lane loop; on a branch that was never merged) put the
+  cost in the never-taken block with the calls in it: with one infinity in 1024 inputs, so that
+  the branch had been taken once, the same arm was fast. The compiled code had the same vector
+  operations and no more spill moves, and why C2 compiled it slower is not known (Varka's
+  `sql/varka/skills/the-jit.md`, "A bimodal kernel is usually the register allocator", describes a
+  bimodal kernel of the same AVX2 shape, which this one resembles). So the non-finite lanes are
+  blends now, with no call in the body, as hypot's are since 0.3.1. A benchmark whose data has no
+  rare lane reads a rare branch that was never taken, which is what a caller without infinities
+  or NaNs has, so the `common` rows are the ones to read first.
 - **The 22 is not tight, and the split's word barely matters.** From about 19.06 (the double
   `TanhTest.firstSaturated` finds) the second form rounds to 1, so moving line 67's 22 to 20
   changed none of 2^22 draws of `[16, 22)`; moved to 16 it changed 2141980, which is
