@@ -2206,6 +2206,7 @@ blend under `j < 0`. Every `__LO(v) = 0` is an AND of `v`'s bits with the high w
 `__HI(v) = word` an int word widened by `I2L` and shifted left by 32, or-ed with `v`'s low word
 (none, for `t_h` of line 231 and `t` of line 289, which start from `zero`), and `(double)n` is
 `I2D`, exact. Two things are not the C's text: the guard (L19), and line 307 with line 308 (L20).
+Varka's form, the same operations on the C's `int` words held in long lanes, is L25's.
 
 ### L19. The guard admits only lanes on which the common path is the C
 
@@ -2313,3 +2314,79 @@ rare, and the 4,168 pairs of `hard-cases/pow.txt` (exact results, ties, results 
 of a midpoint and the doubles beside the result's thresholds, computed by
 `dev/pow-hard-cases.py`). The constants are pinned to the C's hexadecimal
 (`constantsAreTheSourcesBits`, `portConstantsAreTheSources`).
+
+### L25. pow's words in long lanes, as Varka emits them
+
+Varka's emitted kernel (`VarkaMathPort.pow`, in vecbricks/varka, not in this repository) computes
+`Pow`'s doubles in the same order, with the C's `int` words in long lanes (L8, L15, L17, L18),
+and with the guard as one condition. `Pow` here keeps those words in `IntVector` lanes, so this
+lemma is about Varka's kernel only, and L19 and L20 above hold for `Pow` as they stand.
+
+**Hypotheses.** An admitted lane of L19 (parts 1 to 7 all false), so `x` is positive, normal and
+finite and not 1, `y` is finite with `iy <= 0x41e00000`, `z` of line 263 passes lines 266 and 272
+and the result is normal. The long lanes are 64-bit two's complement, and a shift by a lane's
+count uses its low six bits (the Vector API's rule, Java's for `long`); the C's `int` shift uses
+five.
+
+**Statement.** Write `xb`, `yb`, `zb` for the raw bits, `jz = zb >> 32` and `jr = (bits(z') >> 32) +
+(nExp << 20)`, each an arithmetic shift, so a sign-extended high word.
+- (a) *The guard.* Part 1 is the one signed compare `0x00100000_00000000 <= xb <
+  0x7ff00000_00000000`, which holds exactly when the C's signed `hx` is in `[0x00100000,
+  0x7ff00000)` (L9's argument: the signed order of the bits is the order of `hx` first, and every
+  word of that range is a whole interval of bit patterns; a negative `x` has `xb < 0`). Part 4 is
+  `(|yb| >>> 32) > 0x41e00000`, L3's compare. Parts 6 and 7 compare `jz` and `jr >> 20` as the C
+  compares its signed `int`s `j` of lines 264 and 305, since `zb >> 32` is that `int` sign-extended.
+  A logical shift is not: it gives `jz` in `[0, 2^32)`, so every negative `z` has `jz >=
+  0x40900000` and holds part 6, and `jz < 0` never holds.
+- (b) *No word wraps, and every count means the same under both masks.* On an admitted lane:
+  `ix` is in `[0x00100000, 0x7fefffff]`; `n` is in `[-1022, 1024]` (`(ix >> 20) - 0x3ff` is in
+  `[-1022, 1023]`, and line 220 adds 1); the word `((ixn >> 1) | 0x20000000) + 0x00080000 + (k <<
+  18)` is below `0x40100000`, so below `2^31`; where `i > 0x3fe00000`, `k = (iz >> 20) - 0x3ff`
+  is in `[-1, 10]` (in `[-1, 9]` on an admitted lane, since part 7 rejects the `z <= -1024` lanes
+  that reach 10) and the new `k` of line 287 is in `[0, 10]`; so the counts `k+1` (in `[0, 11]`),
+  `k` (line 289, in `[0, 10]`) and `20-k` (line 290, in `[10, 20]`) lie in `[0, 20]`, where the
+  five- and six-bit masks agree; `|n| <= 1075` after line 290, and `j = __HI(z) + (n << 20)` of
+  line 305 lies in `[0, 2^31)` as a `long`, so it is the C's `int` word. `~(0x000fffff >> k)` sets
+  the long's upper 32 bits too, and only the low 32 reach `t`'s high word, through `<< 32`.
+- (c) *`(double) n`* of line 252 is L7's `(n + 0x1.8p52 bits) - 0x1.8p52`, exact for `|n| <= 1024`.
+
+**Proof.** (a): by L9 (the signed compare of the bits is the signed compare of `hx` then the low
+word, and `0x00100000_00000000` and `0x7ff00000_00000000` are the bit patterns of the first
+double of each word's interval); by L3 for part 4; the rest is the definition of an arithmetic
+shift by 32. (b): by part 1 `hx` is in `[0x00100000, 0x7fefffff]`, so `ix = hx` (line 212 is
+not taken), which gives `n` and, with `j <= 0xfffff`, `ixn <= 0x3fffffff`, the word `<=
+0x3fffffff + 0xc0000 = 0x400bffff < 2^31`.
+`i > 0x3fe00000` gives `iz >> 20 >= 0x3fe`, so `k >= -1`; part 6
+gives `iz < 0x4090cc00`, so `iz >> 20 <= 0x409` and `k <= 10`, and a positive `z` has `jz <
+0x40900000`, so `k <= 9`. Line 286 adds `a = 0x00100000 >> (k+1)` to `iz`'s magnitude: for `k =
+-1`, `a = 2^20` and the exponent field rises from `0x3fe` to `0x3ff`, so the new `k` is 0; for `k
+>= 0`, `a <= 2^19` carries into the exponent field at most once, so the new `k` is `k` or `k+1`,
+and at least 0; it is 10 at most, because `k = 10` has `iz < 0x4090cc00` and `a = 0x200` does not
+carry out of a mantissa below `0xcc00`. So the three counts lie as stated. `n` of line 290 is `z`
+rounded, `|z| < 1075.1`, so `|n| <= 1075`. `z' = 2^(z-n)` of line 303 is in `[0.7, 1.5)`, its
+high word below `0x3ff80000`, and `n << 20` is at most `1024 * 2^20` for a positive `z` (part 6)
+and at least `-1075 * 2^20` for a negative one, so `j` lies in `(-2^31, 2^31)`. (c): L7. QED.
+
+**On a lane the guard rejects** nothing is kept: the shift counts there may be out of range, or a
+lane's words wrapped, and the result is overwritten by `StrictMath.pow` (L13's H3), which is
+also why `jz < 0` and the counts are blends under `i > 0x3fe00000` and not guarded themselves.
+
+**Test.** `ProofsTest.l25LongWordsAreTheCs` runs a scalar transcription of Varka's expansion in
+`long` arithmetic (`l25LongForm`: the guard, the words, and the result) against `PowTest.guard`
+and `PowTest.commonPath` on `PowTest.guardBoundaryPairs`, `PowTest.guardInputs(25L, 1 << 16)` and
+the cross of two `Inputs.sampled` draws of 400: the guard is equal on every pair (212,359 of the
+pairs are admitted), the result's bits are equal on every admitted pair, and every bound of (b)
+holds on each, as tightly as proved (`th` word below `0x40100000`, `k` at most 9, `j` in
+`[0x00100000, 0x7fefffff]`; observed: `n` in `[-1022, 1024]`, `k` in `[-1, 9]`, the new `k` in `[0, 10]`,
+`n` of line 290 in `[-1022, 1024]`, `j` in `[0x00100000, 0x7fefffff]`). `l25FalseHingesAreCaught`
+runs the two controls through `assertRefuted`: `j` by a logical shift (every negative `z` then
+holds part 6, so the guard differs, and `nExp`'s sign test never fires), and part 1 on `|x|`'s
+bits (the form of the planted `pow.guardAdmitsNegativeX`, modelled here and not read from `Faults`: a
+negative `x` is admitted). `l25InputsAreNotVacuous`
+requires each of the seven guard parts, all three intervals (`k = 0`, `k = 1`, and `k = 0` with
+`n += 1`), both sides of `i > 0x3fe00000` among admitted lanes and a negative `z` above it to be
+reached. The tests run Java's scalar `long` operations, each the one rounding of a vector lane
+(R4); they check the words and the order, not that Varka's vector code does it, which Varka's
+`VarkaPowPortSuite` runs against `StrictMath` and `VFdlibm.pow`.
+
+**Encoding.** None, as L18: a case analysis of word ranges, informal, not machine-checked.

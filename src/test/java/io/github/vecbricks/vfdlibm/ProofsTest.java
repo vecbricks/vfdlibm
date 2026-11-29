@@ -1912,6 +1912,278 @@ class ProofsTest {
     }
   }
 
+  // L25: pow's words in long lanes, as Varka emits them (e_pow.c lines 210-307 in 64-bit words).
+  private static final long L25_COMMON_LO = 0x00100000_00000000L;
+  private static final long L25_COMMON_HI = 0x7ff00000_00000000L;
+  private static final long L25_HIGH_WORD = 0xffffffff_00000000L;
+  private static final long L25_LOW_WORD = 0x00000000_ffffffffL;
+  private static final long L25_HI_SIGNIFICAND = 0x000fffffL;
+  private static final long L25_DK_MAGIC_BITS = 0x4338000000000000L; // 0x1.8p52
+  private static final long L25_SPLIT_LOW = 0x3988EL;
+  private static final long L25_SPLIT_HIGH = 0xBB67AL;
+  private static final long L25_OVERFLOW_WORD = 0x40900000L;
+  private static final long L25_UNDERFLOW_WORD = 0x4090cc00L;
+  private static final long L25_HALF_WORD = 0x3fe00000L;
+  private static final long L25_HY_HUGE = 0x41e00000L;
+
+  /** The faults of L25's controls: each a form of the long lanes that is not the proven one. */
+  private enum L25Fault {
+    NONE,
+    /** {@code j = __HI(z)} by a logical shift: the sign-extended word becomes an unsigned one. */
+    LOGICAL_J,
+    /** Part 1 on {@code |x|}'s bits, as the planted {@code pow.guardAdmitsNegativeX} has it. */
+    ABS_X
+  }
+
+  /**
+   * What L25's scalar transcription of Varka's expansion gives on a lane: the guard as the long
+   * lanes compute it ({@code rare} is parts 1 to 5 of L19, {@code late} 6 and 7), the result,
+   * and the words L25 (b) bounds. {@code parts} has bit {@code p - 1} set when part {@code p}
+   * holds.
+   */
+  private record L25Out(boolean rare, boolean late, int parts, double result, long ix, long n,
+      long thWord, boolean k1, boolean k2, boolean aboveHalf, long kz, long kn, long nExp,
+      long jr) {
+    boolean guarded() {
+      return rare || late;
+    }
+  }
+
+  private static boolean l25Hi(long bits, long word) {
+    return (bits >>> 32) > word;
+  }
+
+  /** {@code (double) n} as L7: the add and the subtract of {@code 0x1.8p52}. */
+  private static double l25Dk(long n) {
+    return Double.longBitsToDouble(n + L25_DK_MAGIC_BITS) - 0x1.8p52;
+  }
+
+  private static double l25Low(double v) {
+    return Double.longBitsToDouble(Double.doubleToRawLongBits(v) & L25_HIGH_WORD);
+  }
+
+  private static double l25From(long bits) {
+    return Double.longBitsToDouble(bits);
+  }
+
+  /**
+   * Varka's expansion of e_pow.c lines 210 to 307 over {@code long} words, operation by
+   * operation: Java's {@code long} shifts mask the count to six bits, as the Vector API's do.
+   */
+  private static L25Out l25LongForm(double x, double y, L25Fault fault) {
+    long xb = Double.doubleToRawLongBits(x);
+    long yb = Double.doubleToRawLongBits(y);
+    long ay = yb & Long.MAX_VALUE;
+    long part1 = fault == L25Fault.ABS_X ? xb & Long.MAX_VALUE : xb;
+    boolean p1 = !(part1 >= L25_COMMON_LO && part1 < L25_COMMON_HI);
+    boolean p2 = xb == Pow.X_ONE_BITS;
+    boolean p3 = ay == 0L;
+    boolean p4 = l25Hi(ay, L25_HY_HUGE);
+    boolean p5 = yb == Pow.Y_ONE_BITS || yb == Pow.Y_MINUS_ONE_BITS || yb == Pow.Y_TWO_BITS
+        || yb == Pow.Y_HALF_BITS;
+    boolean rare = p1 || p2 || p3 || p4 || p5;
+    long ix = xb >>> 32;
+    long n = (ix >>> 20) - 0x3ffL;
+    long j = ix & L25_HI_SIGNIFICAND;
+    long ixn = j | 0x3ff00000L;
+    boolean pastLow = j > L25_SPLIT_LOW;
+    boolean belowHigh = j < L25_SPLIT_HIGH;
+    boolean k1 = pastLow && belowHigh;
+    boolean k2 = pastLow && !belowHigh;
+    n = k2 ? n + 1 : n;
+    ixn = k2 ? ixn - 0x00100000L : ixn;
+    double ax = l25From((ixn << 32) | (xb & L25_LOW_WORD));
+    double bp = k1 ? PowTest.BP[1] : PowTest.ONE;
+    double u = ax - bp;
+    double v = PowTest.ONE / (ax + bp);
+    double ss = u * v;
+    double sH = l25Low(ss);
+    long thWord = ((ixn >> 1) | 0x20000000L) + 0x00080000L + (k1 ? 1L << 18 : 0L);
+    double tH = l25From(thWord << 32);
+    double tL = ax - (tH - bp);
+    double sL = v * ((u - sH * tH) - sH * tL);
+    double s2 = ss * ss;
+    double r = s2 * s2 * (PowTest.L1 + s2 * (PowTest.L2 + s2 * (PowTest.L3 + s2 * (PowTest.L4
+        + s2 * (PowTest.L5 + s2 * PowTest.L6)))));
+    r = r + sL * (sH + ss);
+    double s2h = sH * sH;
+    double tH2 = l25Low((3.0 + s2h) + r);
+    double tL2 = r - ((tH2 - 3.0) - s2h);
+    double u2 = sH * tH2;
+    double v2 = sL * tH2 + tL2 * ss;
+    double pH = l25Low(u2 + v2);
+    double pL = v2 - (pH - u2);
+    double zH = PowTest.CP_H * pH;
+    double zL = (PowTest.CP_L * pH + pL * PowTest.CP) + (k1 ? PowTest.DP_L[1] : 0.0);
+    double t = l25Dk(n);
+    double dpH = k1 ? PowTest.DP_H[1] : 0.0;
+    double t1 = l25Low(((zH + zL) + dpH) + t);
+    double t2 = zL - (((t1 - t) - dpH) - zH);
+    double y1 = l25From(yb & L25_HIGH_WORD);
+    double pL2 = (y - y1) * t1;
+    pL2 = pL2 + y * t2;
+    double pH2 = y1 * t1;
+    long zb = Double.doubleToRawLongBits(pL2 + pH2);
+    long jz = fault == L25Fault.LOGICAL_J ? zb >>> 32 : zb >> 32;
+    long iz = jz & 0x7fffffffL;
+    boolean p6 = jz >= L25_OVERFLOW_WORD || iz >= L25_UNDERFLOW_WORD;
+    long kz = (iz >> 20) - 0x3ffL;
+    boolean aboveHalf = iz > L25_HALF_WORD;
+    long nz = jz + (0x00100000L >> (kz + 1));
+    long kn = ((nz & 0x7fffffffL) >> 20) - 0x3ffL;
+    double tz = l25From((nz & ~(L25_HI_SIGNIFICAND >> kn)) << 32);
+    long nAbs = ((nz & L25_HI_SIGNIFICAND) | 0x00100000L) >> (20 - kn);
+    long nExp = aboveHalf ? (jz < 0 ? -nAbs : nAbs) : 0L;
+    pH2 = aboveHalf ? pH2 - tz : pH2;
+    double te = l25Low(pL2 + pH2);
+    double ue = te * PowTest.LG2_H;
+    double ve = (pL2 - (te - pH2)) * PowTest.LG2 + te * PowTest.LG2_L;
+    double ze = ue + ve;
+    double we = ve - (ze - ue);
+    double tt = ze * ze;
+    double t1e = ze - tt * (PowTest.P1 + tt * (PowTest.P2 + tt * (PowTest.P3 + tt * (PowTest.P4
+        + tt * PowTest.P5))));
+    double re = (ze * t1e) / (t1e - 2.0) - (we + ze * we);
+    double zr = 1.0 - (re - ze);
+    long zrb = Double.doubleToRawLongBits(zr);
+    long jr = (zrb >> 32) + (nExp << 20);
+    boolean p7 = (jr >> 20) <= 0;
+    double result = l25From((jr << 32) | (zrb & L25_LOW_WORD));
+    int parts = (p1 ? 1 : 0) | (p2 ? 2 : 0) | (p3 ? 4 : 0) | (p4 ? 8 : 0) | (p5 ? 16 : 0)
+        | (p6 ? 32 : 0) | (p7 ? 64 : 0);
+    return new L25Out(rare, p6 || p7, parts, result, ix, n, thWord, k1, k2, aboveHalf, kz, kn,
+        nExp, jr);
+  }
+
+  /** The pairs L25 runs on: the guard's boundaries, the gate's draws and uniform bit draws. */
+  private static Inputs.Pairs l25Inputs() {
+    Inputs.Pairs sampled = Inputs.cross(Inputs.sampled(25L, 400), Inputs.sampled(26L, 400));
+    Inputs.Pairs known = PowTest.guardInputs(25L, 1 << 16);
+    double[] x = Inputs.concat(Inputs.concat(known.x(), PowTest.guardBoundaryPairs().x()),
+        sampled.x());
+    double[] y = Inputs.concat(Inputs.concat(known.y(), PowTest.guardBoundaryPairs().y()),
+        sampled.y());
+    return new Inputs.Pairs(x, y);
+  }
+
+  /**
+   * L25 (a), (b) and (c) on scalar Java: the long-lane form agrees with {@code PowTest.guard} on
+   * every pair (guarded exactly when some part holds), and on every admitted pair its result is
+   * {@code PowTest.commonPath}'s, bit for bit, every word lies where (b) says, and every shift
+   * count is in [0, 20], where the int's five-bit mask and the long's six-bit one agree.
+   */
+  @Test
+  void l25LongWordsAreTheCs() {
+    Inputs.Pairs p = l25Inputs();
+    long admitted = 0;
+    for (int i = 0; i < p.x().length; i++) {
+      double x = p.x()[i];
+      double y = p.y()[i];
+      L25Out out = l25LongForm(x, y, L25Fault.NONE);
+      boolean cGuarded = !PowTest.guard(x, y).isEmpty();
+      assertEquals(cGuarded, out.guarded(), Oracle.hex(x) + " " + Oracle.hex(y));
+      if (cGuarded) {
+        continue;
+      }
+      admitted++;
+      String at = Oracle.hex(x) + " " + Oracle.hex(y);
+      assertEquals(Double.doubleToRawLongBits(PowTest.commonPath(x, y).result()),
+          Double.doubleToRawLongBits(out.result()), at);
+      // (b): the words, and the shift counts that the two masks must read alike.
+      assertTrue(out.ix() >= 0x00100000L && out.ix() <= 0x7fefffffL, at);
+      assertTrue(out.n() >= -1022 && out.n() <= 1024, at + " n " + out.n());
+      assertTrue(out.thWord() >= 0 && out.thWord() < 0x40100000L, at);
+      assertEquals((double) out.n(), l25Dk(out.n()), at); // (c)
+      assertTrue(out.jr() >= 0x00100000L && out.jr() <= 0x7fefffffL, at + " jr " + out.jr());
+      assertTrue(Math.abs(out.nExp()) <= 1075, at + " nExp " + out.nExp());
+      if (out.aboveHalf()) {
+        assertTrue(out.kz() >= -1 && out.kz() <= 9, at + " kz " + out.kz());
+        assertTrue(out.kn() >= -1 && out.kn() <= 10, at + " kn " + out.kn());
+        // The counts k+1, k and 20-k, each in [0, 20] (the new k is at least 0).
+        assertTrue(out.kz() + 1 >= 0 && out.kz() + 1 <= 20, at);
+        assertTrue(out.kn() >= 0 && out.kn() <= 20, at + " kn " + out.kn());
+        assertTrue(20 - out.kn() >= 0 && 20 - out.kn() <= 20, at + " 20-kn " + (20 - out.kn()));
+      }
+    }
+    assertTrue(admitted > 10_000, "admitted " + admitted);
+  }
+
+  /**
+   * L25's controls: {@code j} by a logical shift, and part 1 on {@code |x|}'s bits, each makes
+   * the long form disagree with the C (the guard or the result) on some pair, so a form with
+   * either hinge false fails {@link #l25LongWordsAreTheCs}.
+   */
+  @Test
+  void l25FalseHingesAreCaught() {
+    Inputs.Pairs p = l25Inputs();
+    for (L25Fault fault : new L25Fault[] {L25Fault.LOGICAL_J, L25Fault.ABS_X}) {
+      assertRefuted(() -> {
+        long guardDiffers = 0;
+        long resultDiffers = 0;
+        for (int i = 0; i < p.x().length; i++) {
+          double x = p.x()[i];
+          double y = p.y()[i];
+          L25Out out = l25LongForm(x, y, fault);
+          boolean cGuarded = !PowTest.guard(x, y).isEmpty();
+          if (cGuarded != out.guarded()) {
+            guardDiffers++;
+          } else if (!cGuarded && Double.doubleToRawLongBits(out.result())
+              != Double.doubleToRawLongBits(PowTest.commonPath(x, y).result())) {
+            resultDiffers++;
+          }
+        }
+        if (guardDiffers + resultDiffers > 0) {
+          // Report as an oracle does: lanes differ.
+          throw new AssertionFailedError(fault + ": lanes differ, guard " + guardDiffers
+              + ", result " + resultDiffers);
+        }
+      });
+    }
+  }
+
+  /**
+   * L25's inputs reach what the lemma says they survive: each of the seven guard parts, the
+   * three intervals (both {@code k} branches and the {@code n += 1} one), both sides of {@code i
+   * > 0x3fe00000} among admitted lanes, and both signs of {@code z} above it.
+   */
+  @Test
+  void l25InputsAreNotVacuous() {
+    Inputs.Pairs p = l25Inputs();
+    int partsSeen = 0;
+    long k1 = 0;
+    long k2 = 0;
+    long k0 = 0;
+    long above = 0;
+    long notAbove = 0;
+    long negativeAbove = 0;
+    for (int i = 0; i < p.x().length; i++) {
+      L25Out out = l25LongForm(p.x()[i], p.y()[i], L25Fault.NONE);
+      partsSeen |= out.parts();
+      if (out.guarded()) {
+        continue;
+      }
+      if (out.k1()) {
+        k1++;
+      } else if (out.k2()) {
+        k2++;
+      } else {
+        k0++;
+      }
+      if (out.aboveHalf()) {
+        above++;
+        if (out.nExp() < 0) {
+          negativeAbove++;
+        }
+      } else {
+        notAbove++;
+      }
+    }
+    assertEquals(0x7f, partsSeen, "guard parts reached (bit p-1 is part p)");
+    assertTrue(k1 > 100 && k2 > 100 && k0 > 100, "k1 " + k1 + ", k2 " + k2 + ", k0 " + k0);
+    assertTrue(above > 100 && notAbove > 100, "above " + above + ", not above " + notAbove);
+    assertTrue(negativeAbove > 100, "negative z above half: " + negativeAbove);
+  }
+
   /**
    * L24 (c)'s forms, and the child of {@link #l24NanLanesInEveryJitMode}: args are the unchecked
    * warm-up calls of each form and the width in bits.
