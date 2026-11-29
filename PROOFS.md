@@ -2328,7 +2328,7 @@ and the result is normal. The long lanes are 64-bit two's complement, and a shif
 count uses its low six bits (the Vector API's rule, Java's for `long`); the C's `int` shift uses
 five.
 
-**Statement.** Write `xb`, `yb`, `zb` for the raw bits, `jz = zb >> 32` and `jr = bits(z') >> 32 +
+**Statement.** Write `xb`, `yb`, `zb` for the raw bits, `jz = zb >> 32` and `jr = (bits(z') >> 32) +
 (nExp << 20)`, each an arithmetic shift, so a sign-extended high word.
 - (a) *The guard.* Part 1 is the one signed compare `0x00100000_00000000 <= xb <
   0x7ff00000_00000000`, which holds exactly when the C's signed `hx` is in `[0x00100000,
@@ -2341,10 +2341,10 @@ five.
 - (b) *No word wraps, and every count means the same under both masks.* On an admitted lane:
   `ix` is in `[0x00100000, 0x7fefffff]`; `n` is in `[-1022, 1024]` (`(ix >> 20) - 0x3ff` is in
   `[-1022, 1023]`, and line 220 adds 1); the word `((ixn >> 1) | 0x20000000) + 0x00080000 + (k <<
-  18)` is below `0x40000000`, so below `2^31`; where `i > 0x3fe00000`, `k = (iz >> 20) - 0x3ff`
+  18)` is below `0x40100000`, so below `2^31`; where `i > 0x3fe00000`, `k = (iz >> 20) - 0x3ff`
   is in `[-1, 10]` (in `[-1, 9]` on an admitted lane, since part 7 rejects the `z <= -1024` lanes
   that reach 10) and the new `k` of line 287 is in `[0, 10]`; so the counts `k+1` (in `[0, 11]`),
-  `k` (line 288, in `[0, 10]`) and `20-k` (line 290, in `[10, 20]`) lie in `[0, 20]`, where the
+  `k` (line 289, in `[0, 10]`) and `20-k` (line 290, in `[10, 20]`) lie in `[0, 20]`, where the
   five- and six-bit masks agree; `|n| <= 1075` after line 290, and `j = __HI(z) + (n << 20)` of
   line 305 lies in `[0, 2^31)` as a `long`, so it is the C's `int` word. `~(0x000fffff >> k)` sets
   the long's upper 32 bits too, and only the low 32 reach `t`'s high word, through `<< 32`.
@@ -2355,7 +2355,8 @@ word, and `0x00100000_00000000` and `0x7ff00000_00000000` are the bit patterns o
 double of each word's interval); by L3 for part 4; the rest is the definition of an arithmetic
 shift by 32. (b): by part 1 `hx` is in `[0x00100000, 0x7fefffff]`, so `ix = hx` (line 212 is
 not taken), which gives `n` and, with `j <= 0xfffff`, `ixn <= 0x3fffffff`, the word `<=
-0x3fffffff + 0xc0000 < 2^31`. `i > 0x3fe00000` gives `iz >> 20 >= 0x3fe`, so `k >= -1`; part 6
+0x3fffffff + 0xc0000 = 0x400bffff < 2^31`.
+`i > 0x3fe00000` gives `iz >> 20 >= 0x3fe`, so `k >= -1`; part 6
 gives `iz < 0x4090cc00`, so `iz >> 20 <= 0x409` and `k <= 10`, and a positive `z` has `jz <
 0x40900000`, so `k <= 9`. Line 286 adds `a = 0x00100000 >> (k+1)` to `iz`'s magnitude: for `k =
 -1`, `a = 2^20` and the exponent field rises from `0x3fe` to `0x3ff`, so the new `k` is 0; for `k
@@ -2375,11 +2376,13 @@ also why `jz < 0` and the counts are blends under `i > 0x3fe00000` and not guard
 and `PowTest.commonPath` on `PowTest.guardBoundaryPairs`, `PowTest.guardInputs(25L, 1 << 16)` and
 the cross of two `Inputs.sampled` draws of 400: the guard is equal on every pair (212,359 of the
 pairs are admitted), the result's bits are equal on every admitted pair, and every bound of (b)
-holds on each (observed: `n` in `[-1022, 1024]`, `k` in `[-1, 9]`, the new `k` in `[0, 10]`,
+holds on each, as tightly as proved (`th` word below `0x40100000`, `k` at most 9, `j` in
+`[0x00100000, 0x7fefffff]`; observed: `n` in `[-1022, 1024]`, `k` in `[-1, 9]`, the new `k` in `[0, 10]`,
 `n` of line 290 in `[-1022, 1024]`, `j` in `[0x00100000, 0x7fefffff]`). `l25FalseHingesAreCaught`
 runs the two controls through `assertRefuted`: `j` by a logical shift (every negative `z` then
 holds part 6, so the guard differs, and `nExp`'s sign test never fires), and part 1 on `|x|`'s
-bits (the planted `pow.guardAdmitsNegativeX`: a negative `x` is admitted). `l25InputsAreNotVacuous`
+bits (the form of the planted `pow.guardAdmitsNegativeX`, modelled here and not read from `Faults`: a
+negative `x` is admitted). `l25InputsAreNotVacuous`
 requires each of the seven guard parts, all three intervals (`k = 0`, `k = 1`, and `k = 0` with
 `n += 1`), both sides of `i > 0x3fe00000` among admitted lanes and a negative `z` above it to be
 reached. The tests run Java's scalar `long` operations, each the one rounding of a vector lane

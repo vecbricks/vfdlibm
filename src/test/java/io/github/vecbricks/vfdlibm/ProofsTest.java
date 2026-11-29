@@ -1931,7 +1931,7 @@ class ProofsTest {
     NONE,
     /** {@code j = __HI(z)} by a logical shift: the sign-extended word becomes an unsigned one. */
     LOGICAL_J,
-    /** Part 1 on {@code |x|}'s bits, the planted {@code pow.guardAdmitsNegativeX}. */
+    /** Part 1 on {@code |x|}'s bits, as the planted {@code pow.guardAdmitsNegativeX} has it. */
     ABS_X
   }
 
@@ -1967,7 +1967,7 @@ class ProofsTest {
   }
 
   /**
-   * 12.3.1's expansion of e_pow.c lines 210 to 307 over {@code long} words, operation by
+   * Varka's expansion of e_pow.c lines 210 to 307 over {@code long} words, operation by
    * operation: Java's {@code long} shifts mask the count to six bits, as the Vector API's do.
    */
   private static L25Out l25LongForm(double x, double y, L25Fault fault) {
@@ -2092,12 +2092,12 @@ class ProofsTest {
       // (b): the words, and the shift counts that the two masks must read alike.
       assertTrue(out.ix() >= 0x00100000L && out.ix() <= 0x7fefffffL, at);
       assertTrue(out.n() >= -1022 && out.n() <= 1024, at + " n " + out.n());
-      assertTrue(out.thWord() >= 0 && out.thWord() < (1L << 31), at);
+      assertTrue(out.thWord() >= 0 && out.thWord() < 0x40100000L, at);
       assertEquals((double) out.n(), l25Dk(out.n()), at); // (c)
-      assertTrue(out.jr() >= Integer.MIN_VALUE && out.jr() <= Integer.MAX_VALUE, at);
+      assertTrue(out.jr() >= 0x00100000L && out.jr() <= 0x7fefffffL, at + " jr " + out.jr());
       assertTrue(Math.abs(out.nExp()) <= 1075, at + " nExp " + out.nExp());
       if (out.aboveHalf()) {
-        assertTrue(out.kz() >= -1 && out.kz() <= 10, at + " kz " + out.kz());
+        assertTrue(out.kz() >= -1 && out.kz() <= 9, at + " kz " + out.kz());
         assertTrue(out.kn() >= -1 && out.kn() <= 10, at + " kn " + out.kn());
         // The counts k+1, k and 20-k, each in [0, 20] (the new k is at least 0).
         assertTrue(out.kz() + 1 >= 0 && out.kz() + 1 <= 20, at);
