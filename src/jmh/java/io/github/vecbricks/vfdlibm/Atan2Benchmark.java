@@ -166,8 +166,8 @@ public class Atan2Benchmark {
   @Benchmark
   public double[] public256() {
     for (int i = 0; i < N; i += S256.length()) {
-      VFdlibm.atan2(DoubleVector.fromArray(S256, ys, i), DoubleVector.fromArray(S256, xs, i))
-          .intoArray(out, i);
+      Atan2.atan2Guarded(DoubleVector.fromArray(S256, ys, i), DoubleVector.fromArray(S256, xs, i),
+          null).intoArray(out, i);
     }
     return out;
   }
@@ -175,8 +175,8 @@ public class Atan2Benchmark {
   @Benchmark
   public double[] publicPreferred() {
     for (int i = 0; i < N; i += SP.length()) {
-      VFdlibm.atan2(DoubleVector.fromArray(SP, ys, i), DoubleVector.fromArray(SP, xs, i))
-          .intoArray(out, i);
+      Atan2.atan2Guarded(DoubleVector.fromArray(SP, ys, i), DoubleVector.fromArray(SP, xs, i),
+          null).intoArray(out, i);
     }
     return out;
   }
@@ -184,8 +184,8 @@ public class Atan2Benchmark {
   @Benchmark
   public double[] publicMax() {
     for (int i = 0; i < N; i += SMAX.length()) {
-      VFdlibm.atan2(DoubleVector.fromArray(SMAX, ys, i), DoubleVector.fromArray(SMAX, xs, i))
-          .intoArray(out, i);
+      Atan2.atan2Guarded(DoubleVector.fromArray(SMAX, ys, i), DoubleVector.fromArray(SMAX, xs, i),
+          null).intoArray(out, i);
     }
     return out;
   }
