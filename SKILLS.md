@@ -1604,9 +1604,9 @@ mnemonic); the other operations count the same at both widths.
   which no client runs on those hosts. On the three AVX-512 hosts the merged code reads, one pair
   each (`tanh-pair-xeon6973p-2026-11-30.txt`, `tanh-pair-xeon8573c-2026-11-30.txt`,
   `tanh-pair-epyc9v45-2026-11-30.txt`): the common rows from 6% slower to 8% faster, none counting
-  by the pair's 10% (the Xeons 2% to 6% slower, the EPYC 9V45 1% to 8% faster), and the mixed rows
-  8% to 18% faster, no row slower by 10% anywhere. Earlier heads, which computed the infinities
-  with a vector divide, read the EPYC 7763's common rows 64% faster
+  by the pair's 10% (the Xeons mostly 2% to 6% slower, one row 1% faster, the EPYC 9V45 1% to 8%
+  faster), and the mixed rows 7% to 18% faster, no row slower by 10% anywhere. Earlier heads,
+  which computed the infinities with a vector divide, read the EPYC 7763's common rows 64% faster
   (`tanh-pair-epyc7763-2026-11-29.txt`) and the Arm host's common rows 6% slower and mixed rows
   11.6% faster (`tanh-pair-neoversen2-2026-11-29.txt`), and the EPYC 9V45's mixed rows 15% to 17%
   faster with the common rows within the pair's 10% (`tanh-pair-epyc9v45-2026-11-29.txt`). What
