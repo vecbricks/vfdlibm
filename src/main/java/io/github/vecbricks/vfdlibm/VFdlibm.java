@@ -106,8 +106,7 @@ import jdk.incubator.vector.VectorMask;
  *       128 bits. The {@code tanh-<host>-2026-11-29.txt} files time the arm that finished its
  *       non-finite lanes per lane; {@code tanh-neoversen2-2026-11-30.txt} and {@code
  *       tanh-epyc9v45-2026-11-30.txt} time the present arm, and the {@code tanh-pair-*} files
- *       compare the two. What {@code tanh} allocates is read
- *       only by CI's allocation check.
+ *       compare the two. What {@code tanh} allocates is read only by CI's allocation check.
  * </ul>
  *
  * <p>Each function is ported from fdlibm 5.3's C source, kept in {@code reference/fdlibm-5.3/};
