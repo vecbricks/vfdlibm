@@ -1,0 +1,607 @@
+# tanh's non-finite lanes as constants and NaN bits, vs main, Arm Neoverse N2, 30 Nov 2026, cf6ab4f
+#
+# What this is. A pair (bench/pair.sh) dispatched with bench/dispatch-bench.sh --host neoversen2
+# --base main tanh-nonfinite-blends TanhBenchmark, run 46329585011, started 00:33 UTC, ended
+# 01:28, ending in "failure" because the pair's verdict has a row slower by 10% or more (below),
+# not because the run broke. The base is 53f341a, main after the Arm timings; the head is cf6ab4f,
+# the branch's tip: the code that is merged but for any later comment, test or document. The
+# change under TanhBenchmark between base and head is Tanh.java's: the infinities and NaNs (lines
+# 61-63 of s_tanh.c) are blends in the vector with no floating-point operation, +1 or -1 for an
+# infinity by its sign (PROOFS.md, R4 and L24 (c)) and the input's bits with the quiet bit set for
+# a NaN, where the base finished those lanes per lane with StrictMath.tanh. Earlier heads of the
+# branch (d90f2ed, d1e7eb9, e690fe8, 2f441fc) computed those lanes with a vector divide, and the
+# pair files of the first three time them.
+#
+# What it covers. TanhBenchmark only, on one Arm Neoverse N2 draw (GitHub's ubuntu-24.04-arm
+# runner, 128-bit vectors: MaxVectorSize=16, UseSVE=2; the preferred species is 128 bits, so only
+# the preferred and max rows run in hardware; the 256-bit and 512-bit rows run in software).
+#
+# How it ended. bench/pair.sh's verdict is written under the comparison below; the rows it counts
+# as slower are named in the reading.
+#
+# Reading, by the pair's medians and bests (a row counts only when both agree):
+# - The two hardware rows (preferred and max) on mixed data are faster, by 14.1% to 14.3% by
+#   median and 14.2% by best (about 20,569 to 18,023 ns/op).
+# - On common data the same two rows read 4.1% slower by median and by best (about 17,283 ns/op at
+#   the base and 18,020 at the head). That is under the pair's 10% and counts as no direction by
+#   its rule; it is a real cost in the direction of slower, since the head always computes the
+#   sign blend and the NaN blend where the base skipped the branch, and it is written here, not
+#   rounded away.
+# - The 256-bit rows run in software on this host: common 12.9% and mixed 10.8% slower by median
+#   (11.2% and 11.9% by best). These are the two rows the verdict counts as slower; they are not
+#   read for speed. The 512-bit rows read 9.1% to 9.4% slower, under 10%.
+# - The scalar loop is unchanged (0.0%). The head's hardware rows against the scalar loop in this
+#   run: 1.09x on common data (19,678 over 18,020) and 1.02x on mixed (18,443 over 18,023), so the
+#   present arm does not beat the scalar loop by much on this host.
+# - The hardware rows do not allocate (head B/op 0.063, the harness's own); the software-width
+#   rows allocate on both sides.
+#
+# The base, 53f341a: minimum, average and maximum of its 50 measured iterations.
+# Row                             inputs          min          avg          max   (ns/op)
+# TanhBenchmark.finish256         common     735258.9     754674.9     771272.2
+# TanhBenchmark.finish256         mixed      743762.6     768544.1     794450.4
+# TanhBenchmark.finish512         common     576958.4     604482.1     626598.9
+# TanhBenchmark.finish512         mixed      599177.9     607817.2     618299.5
+# TanhBenchmark.finishMax         common      17255.8      17286.6      17321.7
+# TanhBenchmark.finishMax         mixed       20550.9      20579.7      20655.1
+# TanhBenchmark.finishPreferred   common      17254.2      17285.3      17377.3
+# TanhBenchmark.finishPreferred   mixed       20552.1      20571.9      20664.9
+# TanhBenchmark.scalarStrictMath  common      19660.6      19675.3      19694.9
+# TanhBenchmark.scalarStrictMath  mixed       18428.2      18437.9      18474.3
+#
+# The head, cf6ab4f: minimum, average and maximum of its 50 measured iterations.
+# Row                             inputs          min          avg          max   (ns/op)
+# TanhBenchmark.finish256         common     828445.9     865886.6     904413.0
+# TanhBenchmark.finish256         mixed      843935.9     859915.0     872755.7
+# TanhBenchmark.finish512         common     651561.2     667625.7     694756.0
+# TanhBenchmark.finish512         mixed      655001.5     668917.2     708144.1
+# TanhBenchmark.finishMax         common      17995.0      18022.1      18098.8
+# TanhBenchmark.finishMax         mixed       17995.3      18009.5      18046.8
+# TanhBenchmark.finishPreferred   common      17994.0      18016.4      18058.8
+# TanhBenchmark.finishPreferred   mixed       17994.2      18018.1      18054.8
+# TanhBenchmark.scalarStrictMath  common      19657.3      19675.7      19793.1
+# TanhBenchmark.scalarStrictMath  mixed       18423.4      18441.5      18475.9
+#
+# bench/pair.sh's results file follows.
+#
+# Pair: TanhBenchmark, base against head, 2026-11-30 01:28 UTC
+#
+# Host:        neoversen2
+# Base:        53f341a2ff5dc41d0c5afe87d8a278f0a80b9b07 ([VFDLIBM] Record the first Arm timings: exp, hypot and tanh on t)
+# Head:        cf6ab4f28f140f40baf272a88fe5c33bee2415b4 (tanh: the infinities are +1 and -1 by blends, with no divide, ad)
+# Run:         https://github.com/vecbricks/vfdlibm/actions/runs/46329585011
+# JDK:         OpenJDK 64-Bit Server VM Zulu25.38+201-CA (build 25.0.5.1+2-LTS, mixed mode, sharing)
+# CPU:         implementer 0x41 part 0xd49
+# AVX-512:     avx512f=no avx512dq=no
+# CPU flags:   asimd asimddp asimdfhm asimdhp asimdrdm sve sve2 sveaes svebf16 svebitperm svei8mm svesha3 svesm4
+# Vector:      MaxVectorSize=16 UseSVE=2
+# Datapath:    26.8 / 26.9 / 26.9 lane-ops/ns at 128 / 256 / 512 bits; 256:128 = 1.00 (control), 512:256 = 1.00; unusable, the control is not about 2
+#              (bench/datapath.sh, at the machine's own JVM flags)
+# Kernel:      7.0.0-1020-azure
+# Load:        0.67 0.18 0.06 at start, 1.16 1.21 1.18 at end (4 cores)
+# JMH:         -f 2 -wi 3 -w 2s -i 5 -r 2s -prof gc
+#              -jvmArgsAppend "-XX:CompileCommand=inline,io.github.vecbricks.vfdlibm.*::*"
+# Pair:        5 of at most 5 rounds, base first in odd rounds (3 base first, 2 head first);
+#              threshold 10%, early stop within 3% after three rounds
+# Command:     bench/pair.sh --base '53f341a2ff5dc41d0c5afe87d8a278f0a80b9b07' --rounds 5 --threshold 10 --within 3 --jmh '-f 2 -wi 3 -w 2s -i 5 -r 2s -prof gc' --host 'neoversen2' 'TanhBenchmark'
+#
+# Comparison (bench/pair.py): + is faster, - slower; median of the rounds' scores and
+# best measured iteration of any round, head against base.
+#
+ median    best      base med      head med  unit    head B/op  row
+ -12.9%  -11.2%      758404.7      870823.8  ns/op   3074051.070  TanhBenchmark.finish256 inputs=common [avgt]  <-- slower
+ -10.8%  -11.9%      767666.4      860902.8  ns/op   3074051.035  TanhBenchmark.finish256 inputs=mixed [avgt]  <-- slower
+  -9.4%   -8.5%      607274.6      670207.0  ns/op   2584578.364  TanhBenchmark.finish512 inputs=mixed [avgt]
+  -9.1%  -11.4%      604932.6      665847.9  ns/op   2584578.348  TanhBenchmark.finish512 inputs=common [avgt]
+  -4.1%   -4.1%       17283.1       18019.4  ns/op       0.063  TanhBenchmark.finishPreferred inputs=common [avgt]
+  -4.1%   -4.1%       17286.6       18021.2  ns/op       0.063  TanhBenchmark.finishMax inputs=common [avgt]
+  -0.0%   +0.0%       18435.4       18442.9  ns/op       0.065  TanhBenchmark.scalarStrictMath inputs=mixed [avgt]
+  -0.0%   +0.0%       19678.1       19678.2  ns/op       0.069  TanhBenchmark.scalarStrictMath inputs=common [avgt]
+ +14.1%  +14.2%       20568.6       18022.6  ns/op       0.063  TanhBenchmark.finishPreferred inputs=mixed [avgt]  <-- faster
+ +14.3%  +14.2%       20577.7       18005.2  ns/op       0.063  TanhBenchmark.finishMax inputs=mixed [avgt]  <-- faster
+
+10 rows, 2 slower and 2 faster by 10% or more by both the median and the best, of 5 base and 5 head rounds; the widest change either way is 14.3% by median and 14.2% by best
+
+# Load at the start of each side:
+#   round 1 base: load 1.27 0.35 0.12 at start
+#   round 1 head: load 1.08 0.91 0.46 at start
+#   round 2 head: load 1.06 1.08 0.69 at start
+#   round 2 base: load 1.26 1.20 0.88 at start
+#   round 3 base: load 1.09 1.21 1.00 at start
+#   round 3 head: load 1.21 1.20 1.05 at start
+#   round 4 head: load 1.23 1.23 1.10 at start
+#   round 4 base: load 1.12 1.15 1.09 at start
+#   round 5 base: load 1.10 1.21 1.14 at start
+#   round 5 head: load 1.05 1.17 1.15 at start
+#
+# Each round's JMH summary table follows; the out directory has the JSON and full logs.
+
+# round 1, base
+Benchmark                                          (inputs)  Mode  Cnt        Score       Error   Units
+TanhBenchmark.finish256                              common  avgt   10   759955.678 +/- 13175.390   ns/op
+TanhBenchmark.finish256:gc.alloc.rate                common  avgt   10     3433.183 +/-    59.292  MB/sec
+TanhBenchmark.finish256:gc.alloc.rate.norm           common  avgt   10  2736130.679 +/-     0.049    B/op
+TanhBenchmark.finish256:gc.count                     common  avgt   10      254.000              counts
+TanhBenchmark.finish256:gc.time                      common  avgt   10      158.000                  ms
+TanhBenchmark.finish256                               mixed  avgt   10   766445.025 +/- 28702.388   ns/op
+TanhBenchmark.finish256:gc.alloc.rate                 mixed  avgt   10     3410.693 +/-   128.045  MB/sec
+TanhBenchmark.finish256:gc.alloc.rate.norm            mixed  avgt   10  2740354.702 +/-     0.100    B/op
+TanhBenchmark.finish256:gc.count                      mixed  avgt   10      254.000              counts
+TanhBenchmark.finish256:gc.time                       mixed  avgt   10      157.000                  ms
+TanhBenchmark.finish512                              common  avgt   10   601343.951 +/- 12034.372   ns/op
+TanhBenchmark.finish512:gc.alloc.rate                common  avgt   10     3726.986 +/-    73.283  MB/sec
+TanhBenchmark.finish512:gc.alloc.rate.norm           common  avgt   10  2350082.121 +/-     0.042    B/op
+TanhBenchmark.finish512:gc.count                     common  avgt   10      255.000              counts
+TanhBenchmark.finish512:gc.time                      common  avgt   10      165.000                  ms
+TanhBenchmark.finish512                               mixed  avgt   10   606469.867 +/-  5163.030   ns/op
+TanhBenchmark.finish512:gc.alloc.rate                 mixed  avgt   10     3704.676 +/-    31.659  MB/sec
+TanhBenchmark.finish512:gc.alloc.rate.norm            mixed  avgt   10  2356418.139 +/-     0.018    B/op
+TanhBenchmark.finish512:gc.count                      mixed  avgt   10      239.000              counts
+TanhBenchmark.finish512:gc.time                       mixed  avgt   10      150.000                  ms
+TanhBenchmark.finishMax                              common  avgt   10    17260.454 +/-     4.914   ns/op
+TanhBenchmark.finishMax:gc.alloc.rate                common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishMax:gc.alloc.rate.norm           common  avgt   10        0.060 +/-     0.001    B/op
+TanhBenchmark.finishMax:gc.count                     common  avgt   10          ~ 0              counts
+TanhBenchmark.finishMax                               mixed  avgt   10    20591.606 +/-    25.878   ns/op
+TanhBenchmark.finishMax:gc.alloc.rate                 mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishMax:gc.alloc.rate.norm            mixed  avgt   10        0.072 +/-     0.001    B/op
+TanhBenchmark.finishMax:gc.count                      mixed  avgt   10          ~ 0              counts
+TanhBenchmark.finishPreferred                        common  avgt   10    17307.040 +/-    19.489   ns/op
+TanhBenchmark.finishPreferred:gc.alloc.rate          common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishPreferred:gc.alloc.rate.norm     common  avgt   10        0.061 +/-     0.001    B/op
+TanhBenchmark.finishPreferred:gc.count               common  avgt   10          ~ 0              counts
+TanhBenchmark.finishPreferred                         mixed  avgt   10    20588.907 +/-    57.159   ns/op
+TanhBenchmark.finishPreferred:gc.alloc.rate           mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishPreferred:gc.alloc.rate.norm      mixed  avgt   10        0.072 +/-     0.001    B/op
+TanhBenchmark.finishPreferred:gc.count                mixed  avgt   10          ~ 0              counts
+TanhBenchmark.scalarStrictMath                       common  avgt   10    19679.314 +/-     8.445   ns/op
+TanhBenchmark.scalarStrictMath:gc.alloc.rate         common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.scalarStrictMath:gc.alloc.rate.norm    common  avgt   10        0.069 +/-     0.001    B/op
+TanhBenchmark.scalarStrictMath:gc.count              common  avgt   10          ~ 0              counts
+TanhBenchmark.scalarStrictMath                        mixed  avgt   10    18435.380 +/-     7.168   ns/op
+TanhBenchmark.scalarStrictMath:gc.alloc.rate          mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.scalarStrictMath:gc.alloc.rate.norm     mixed  avgt   10        0.065 +/-     0.001    B/op
+TanhBenchmark.scalarStrictMath:gc.count               mixed  avgt   10          ~ 0              counts
+
+Benchmark result is saved to /home/runner/work/vfdlibm/vfdlibm/pair/base-1.json
+
+# round 1, head
+Benchmark                                          (inputs)  Mode  Cnt        Score       Error   Units
+TanhBenchmark.finish256                              common  avgt   10   870823.763 +/- 13737.514   ns/op
+TanhBenchmark.finish256:gc.alloc.rate                common  avgt   10     3366.284 +/-    53.071  MB/sec
+TanhBenchmark.finish256:gc.alloc.rate.norm           common  avgt   10  3074051.070 +/-     0.049    B/op
+TanhBenchmark.finish256:gc.count                     common  avgt   10      237.000              counts
+TanhBenchmark.finish256:gc.time                      common  avgt   10      146.000                  ms
+TanhBenchmark.finish256                               mixed  avgt   10   861265.368 +/- 14717.365   ns/op
+TanhBenchmark.finish256:gc.alloc.rate                 mixed  avgt   10     3403.573 +/-    58.354  MB/sec
+TanhBenchmark.finish256:gc.alloc.rate.norm            mixed  avgt   10  3074051.035 +/-     0.049    B/op
+TanhBenchmark.finish256:gc.count                      mixed  avgt   10      260.000              counts
+TanhBenchmark.finish256:gc.time                       mixed  avgt   10      163.000                  ms
+TanhBenchmark.finish512                              common  avgt   10   665847.899 +/- 10410.826   ns/op
+TanhBenchmark.finish512:gc.alloc.rate                common  avgt   10     3701.402 +/-    57.731  MB/sec
+TanhBenchmark.finish512:gc.alloc.rate.norm           common  avgt   10  2584578.348 +/-     0.037    B/op
+TanhBenchmark.finish512:gc.count                     common  avgt   10      273.000              counts
+TanhBenchmark.finish512:gc.time                      common  avgt   10      171.000                  ms
+TanhBenchmark.finish512                               mixed  avgt   10   668135.916 +/- 12484.637   ns/op
+TanhBenchmark.finish512:gc.alloc.rate                 mixed  avgt   10     3689.000 +/-    68.901  MB/sec
+TanhBenchmark.finish512:gc.alloc.rate.norm            mixed  avgt   10  2584578.356 +/-     0.045    B/op
+TanhBenchmark.finish512:gc.count                      mixed  avgt   10      260.000              counts
+TanhBenchmark.finish512:gc.time                       mixed  avgt   10      163.000                  ms
+TanhBenchmark.finishMax                              common  avgt   10    18021.811 +/-    39.086   ns/op
+TanhBenchmark.finishMax:gc.alloc.rate                common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishMax:gc.alloc.rate.norm           common  avgt   10        0.063 +/-     0.001    B/op
+TanhBenchmark.finishMax:gc.count                     common  avgt   10          ~ 0              counts
+TanhBenchmark.finishMax                               mixed  avgt   10    18005.214 +/-    11.930   ns/op
+TanhBenchmark.finishMax:gc.alloc.rate                 mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishMax:gc.alloc.rate.norm            mixed  avgt   10        0.063 +/-     0.001    B/op
+TanhBenchmark.finishMax:gc.count                      mixed  avgt   10          ~ 0              counts
+TanhBenchmark.finishPreferred                        common  avgt   10    18022.525 +/-    38.666   ns/op
+TanhBenchmark.finishPreferred:gc.alloc.rate          common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishPreferred:gc.alloc.rate.norm     common  avgt   10        0.063 +/-     0.001    B/op
+TanhBenchmark.finishPreferred:gc.count               common  avgt   10          ~ 0              counts
+TanhBenchmark.finishPreferred                         mixed  avgt   10    18023.847 +/-    37.056   ns/op
+TanhBenchmark.finishPreferred:gc.alloc.rate           mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishPreferred:gc.alloc.rate.norm      mixed  avgt   10        0.063 +/-     0.001    B/op
+TanhBenchmark.finishPreferred:gc.count                mixed  avgt   10          ~ 0              counts
+TanhBenchmark.scalarStrictMath                       common  avgt   10    19678.234 +/-     7.591   ns/op
+TanhBenchmark.scalarStrictMath:gc.alloc.rate         common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.scalarStrictMath:gc.alloc.rate.norm    common  avgt   10        0.069 +/-     0.001    B/op
+TanhBenchmark.scalarStrictMath:gc.count              common  avgt   10          ~ 0              counts
+TanhBenchmark.scalarStrictMath                        mixed  avgt   10    18434.734 +/-     5.126   ns/op
+TanhBenchmark.scalarStrictMath:gc.alloc.rate          mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.scalarStrictMath:gc.alloc.rate.norm     mixed  avgt   10        0.065 +/-     0.001    B/op
+TanhBenchmark.scalarStrictMath:gc.count               mixed  avgt   10          ~ 0              counts
+
+Benchmark result is saved to /home/runner/work/vfdlibm/vfdlibm/pair/head-1.json
+
+# round 2, base
+Benchmark                                          (inputs)  Mode  Cnt        Score      Error   Units
+TanhBenchmark.finish256                              common  avgt   10   754107.863 +/- 6888.564   ns/op
+TanhBenchmark.finish256:gc.alloc.rate                common  avgt   10     3459.557 +/-   31.731  MB/sec
+TanhBenchmark.finish256:gc.alloc.rate.norm           common  avgt   10  2736130.660 +/-    0.024    B/op
+TanhBenchmark.finish256:gc.count                     common  avgt   10      261.000             counts
+TanhBenchmark.finish256:gc.time                      common  avgt   10      142.000                 ms
+TanhBenchmark.finish256                               mixed  avgt   10   773264.406 +/- 8728.056   ns/op
+TanhBenchmark.finish256:gc.alloc.rate                 mixed  avgt   10     3379.230 +/-   37.824  MB/sec
+TanhBenchmark.finish256:gc.alloc.rate.norm            mixed  avgt   10  2740354.726 +/-    0.032    B/op
+TanhBenchmark.finish256:gc.count                      mixed  avgt   10      259.000             counts
+TanhBenchmark.finish256:gc.time                       mixed  avgt   10      144.000                 ms
+TanhBenchmark.finish512                              common  avgt   10   604932.551 +/- 8649.543   ns/op
+TanhBenchmark.finish512:gc.alloc.rate                common  avgt   10     3704.648 +/-   52.856  MB/sec
+TanhBenchmark.finish512:gc.alloc.rate.norm           common  avgt   10  2350082.134 +/-    0.030    B/op
+TanhBenchmark.finish512:gc.count                     common  avgt   10      271.000             counts
+TanhBenchmark.finish512:gc.time                      common  avgt   10      155.000                 ms
+TanhBenchmark.finish512                               mixed  avgt   10   607274.591 +/- 5625.488   ns/op
+TanhBenchmark.finish512:gc.alloc.rate                 mixed  avgt   10     3700.006 +/-   34.145  MB/sec
+TanhBenchmark.finish512:gc.alloc.rate.norm            mixed  avgt   10  2356418.142 +/-    0.020    B/op
+TanhBenchmark.finish512:gc.count                      mixed  avgt   10      266.000             counts
+TanhBenchmark.finish512:gc.time                       mixed  avgt   10      151.000                 ms
+TanhBenchmark.finishMax                              common  avgt   10    17303.570 +/-    3.492   ns/op
+TanhBenchmark.finishMax:gc.alloc.rate                common  avgt   10        0.003 +/-    0.001  MB/sec
+TanhBenchmark.finishMax:gc.alloc.rate.norm           common  avgt   10        0.061 +/-    0.001    B/op
+TanhBenchmark.finishMax:gc.count                     common  avgt   10          ~ 0             counts
+TanhBenchmark.finishMax                               mixed  avgt   10    20613.504 +/-   29.080   ns/op
+TanhBenchmark.finishMax:gc.alloc.rate                 mixed  avgt   10        0.003 +/-    0.001  MB/sec
+TanhBenchmark.finishMax:gc.alloc.rate.norm            mixed  avgt   10        0.072 +/-    0.001    B/op
+TanhBenchmark.finishMax:gc.count                      mixed  avgt   10          ~ 0             counts
+TanhBenchmark.finishPreferred                        common  avgt   10    17320.901 +/-   44.499   ns/op
+TanhBenchmark.finishPreferred:gc.alloc.rate          common  avgt   10        0.003 +/-    0.001  MB/sec
+TanhBenchmark.finishPreferred:gc.alloc.rate.norm     common  avgt   10        0.061 +/-    0.001    B/op
+TanhBenchmark.finishPreferred:gc.count               common  avgt   10          ~ 0             counts
+TanhBenchmark.finishPreferred                         mixed  avgt   10    20568.575 +/-    7.718   ns/op
+TanhBenchmark.finishPreferred:gc.alloc.rate           mixed  avgt   10        0.003 +/-    0.001  MB/sec
+TanhBenchmark.finishPreferred:gc.alloc.rate.norm      mixed  avgt   10        0.072 +/-    0.001    B/op
+TanhBenchmark.finishPreferred:gc.count                mixed  avgt   10          ~ 0             counts
+TanhBenchmark.scalarStrictMath                       common  avgt   10    19668.305 +/-   10.477   ns/op
+TanhBenchmark.scalarStrictMath:gc.alloc.rate         common  avgt   10        0.003 +/-    0.001  MB/sec
+TanhBenchmark.scalarStrictMath:gc.alloc.rate.norm    common  avgt   10        0.069 +/-    0.001    B/op
+TanhBenchmark.scalarStrictMath:gc.count              common  avgt   10          ~ 0             counts
+TanhBenchmark.scalarStrictMath                        mixed  avgt   10    18431.364 +/-    4.439   ns/op
+TanhBenchmark.scalarStrictMath:gc.alloc.rate          mixed  avgt   10        0.003 +/-    0.001  MB/sec
+TanhBenchmark.scalarStrictMath:gc.alloc.rate.norm     mixed  avgt   10        0.065 +/-    0.001    B/op
+TanhBenchmark.scalarStrictMath:gc.count               mixed  avgt   10          ~ 0             counts
+
+Benchmark result is saved to /home/runner/work/vfdlibm/vfdlibm/pair/base-2.json
+
+# round 2, head
+Benchmark                                          (inputs)  Mode  Cnt        Score       Error   Units
+TanhBenchmark.finish256                              common  avgt   10   860403.795 +/-  7822.025   ns/op
+TanhBenchmark.finish256:gc.alloc.rate                common  avgt   10     3406.431 +/-    30.891  MB/sec
+TanhBenchmark.finish256:gc.alloc.rate.norm           common  avgt   10  3074051.034 +/-     0.028    B/op
+TanhBenchmark.finish256:gc.count                     common  avgt   10      258.000              counts
+TanhBenchmark.finish256:gc.time                      common  avgt   10      147.000                  ms
+TanhBenchmark.finish256                               mixed  avgt   10   860902.815 +/-  6929.175   ns/op
+TanhBenchmark.finish256:gc.alloc.rate                 mixed  avgt   10     3404.584 +/-    27.732  MB/sec
+TanhBenchmark.finish256:gc.alloc.rate.norm            mixed  avgt   10  3074051.036 +/-     0.025    B/op
+TanhBenchmark.finish256:gc.count                      mixed  avgt   10      258.000              counts
+TanhBenchmark.finish256:gc.time                       mixed  avgt   10      142.000                  ms
+TanhBenchmark.finish512                              common  avgt   10   667353.574 +/- 11958.492   ns/op
+TanhBenchmark.finish512:gc.alloc.rate                common  avgt   10     3693.117 +/-    65.852  MB/sec
+TanhBenchmark.finish512:gc.alloc.rate.norm           common  avgt   10  2584578.353 +/-     0.043    B/op
+TanhBenchmark.finish512:gc.count                     common  avgt   10      271.000              counts
+TanhBenchmark.finish512:gc.time                      common  avgt   10      155.000                  ms
+TanhBenchmark.finish512                               mixed  avgt   10   672295.673 +/- 20891.775   ns/op
+TanhBenchmark.finish512:gc.alloc.rate                 mixed  avgt   10     3667.148 +/-   110.002  MB/sec
+TanhBenchmark.finish512:gc.alloc.rate.norm            mixed  avgt   10  2584578.371 +/-     0.074    B/op
+TanhBenchmark.finish512:gc.count                      mixed  avgt   10      271.000              counts
+TanhBenchmark.finish512:gc.time                       mixed  avgt   10      153.000                  ms
+TanhBenchmark.finishMax                              common  avgt   10    18019.371 +/-    34.521   ns/op
+TanhBenchmark.finishMax:gc.alloc.rate                common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishMax:gc.alloc.rate.norm           common  avgt   10        0.063 +/-     0.001    B/op
+TanhBenchmark.finishMax:gc.count                     common  avgt   10          ~ 0              counts
+TanhBenchmark.finishMax                               mixed  avgt   10    18000.997 +/-     4.819   ns/op
+TanhBenchmark.finishMax:gc.alloc.rate                 mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishMax:gc.alloc.rate.norm            mixed  avgt   10        0.063 +/-     0.001    B/op
+TanhBenchmark.finishMax:gc.count                      mixed  avgt   10          ~ 0              counts
+TanhBenchmark.finishPreferred                        common  avgt   10    17998.523 +/-     8.069   ns/op
+TanhBenchmark.finishPreferred:gc.alloc.rate          common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishPreferred:gc.alloc.rate.norm     common  avgt   10        0.063 +/-     0.001    B/op
+TanhBenchmark.finishPreferred:gc.count               common  avgt   10          ~ 0              counts
+TanhBenchmark.finishPreferred                         mixed  avgt   10    17997.356 +/-     3.132   ns/op
+TanhBenchmark.finishPreferred:gc.alloc.rate           mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishPreferred:gc.alloc.rate.norm      mixed  avgt   10        0.063 +/-     0.001    B/op
+TanhBenchmark.finishPreferred:gc.count                mixed  avgt   10          ~ 0              counts
+TanhBenchmark.scalarStrictMath                       common  avgt   10    19671.241 +/-    13.973   ns/op
+TanhBenchmark.scalarStrictMath:gc.alloc.rate         common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.scalarStrictMath:gc.alloc.rate.norm    common  avgt   10        0.069 +/-     0.001    B/op
+TanhBenchmark.scalarStrictMath:gc.count              common  avgt   10          ~ 0              counts
+TanhBenchmark.scalarStrictMath                        mixed  avgt   10    18445.789 +/-    22.843   ns/op
+TanhBenchmark.scalarStrictMath:gc.alloc.rate          mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.scalarStrictMath:gc.alloc.rate.norm     mixed  avgt   10        0.064 +/-     0.001    B/op
+TanhBenchmark.scalarStrictMath:gc.count               mixed  avgt   10          ~ 0              counts
+
+Benchmark result is saved to /home/runner/work/vfdlibm/vfdlibm/pair/head-2.json
+
+# round 3, base
+Benchmark                                          (inputs)  Mode  Cnt        Score       Error   Units
+TanhBenchmark.finish256                              common  avgt   10   758404.722 +/- 10989.861   ns/op
+TanhBenchmark.finish256:gc.alloc.rate                common  avgt   10     3439.773 +/-    50.393  MB/sec
+TanhBenchmark.finish256:gc.alloc.rate.norm           common  avgt   10  2736130.675 +/-     0.040    B/op
+TanhBenchmark.finish256:gc.count                     common  avgt   10      256.000              counts
+TanhBenchmark.finish256:gc.time                      common  avgt   10      154.000                  ms
+TanhBenchmark.finish256                               mixed  avgt   10   780801.598 +/- 15105.680   ns/op
+TanhBenchmark.finish256:gc.alloc.rate                 mixed  avgt   10     3346.797 +/-    64.837  MB/sec
+TanhBenchmark.finish256:gc.alloc.rate.norm            mixed  avgt   10  2740354.754 +/-     0.054    B/op
+TanhBenchmark.finish256:gc.count                      mixed  avgt   10      245.000              counts
+TanhBenchmark.finish256:gc.time                       mixed  avgt   10      155.000                  ms
+TanhBenchmark.finish512                              common  avgt   10   597603.688 +/- 24760.194   ns/op
+TanhBenchmark.finish512:gc.alloc.rate                common  avgt   10     3752.268 +/-   155.512  MB/sec
+TanhBenchmark.finish512:gc.alloc.rate.norm           common  avgt   10  2350082.108 +/-     0.087    B/op
+TanhBenchmark.finish512:gc.count                     common  avgt   10      252.000              counts
+TanhBenchmark.finish512:gc.time                      common  avgt   10      159.000                  ms
+TanhBenchmark.finish512                               mixed  avgt   10   613974.488 +/-  4021.234   ns/op
+TanhBenchmark.finish512:gc.alloc.rate                 mixed  avgt   10     3659.501 +/-    23.743  MB/sec
+TanhBenchmark.finish512:gc.alloc.rate.norm            mixed  avgt   10  2356418.166 +/-     0.014    B/op
+TanhBenchmark.finish512:gc.count                      mixed  avgt   10      240.000              counts
+TanhBenchmark.finish512:gc.time                       mixed  avgt   10      154.000                  ms
+TanhBenchmark.finishMax                              common  avgt   10    17281.013 +/-    34.340   ns/op
+TanhBenchmark.finishMax:gc.alloc.rate                common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishMax:gc.alloc.rate.norm           common  avgt   10        0.060 +/-     0.001    B/op
+TanhBenchmark.finishMax:gc.count                     common  avgt   10          ~ 0              counts
+TanhBenchmark.finishMax                               mixed  avgt   10    20560.806 +/-     8.790   ns/op
+TanhBenchmark.finishMax:gc.alloc.rate                 mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishMax:gc.alloc.rate.norm            mixed  avgt   10        0.072 +/-     0.001    B/op
+TanhBenchmark.finishMax:gc.count                      mixed  avgt   10          ~ 0              counts
+TanhBenchmark.finishPreferred                        common  avgt   10    17258.191 +/-     5.708   ns/op
+TanhBenchmark.finishPreferred:gc.alloc.rate          common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishPreferred:gc.alloc.rate.norm     common  avgt   10        0.060 +/-     0.001    B/op
+TanhBenchmark.finishPreferred:gc.count               common  avgt   10          ~ 0              counts
+TanhBenchmark.finishPreferred                         mixed  avgt   10    20558.084 +/-     7.431   ns/op
+TanhBenchmark.finishPreferred:gc.alloc.rate           mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishPreferred:gc.alloc.rate.norm      mixed  avgt   10        0.072 +/-     0.001    B/op
+TanhBenchmark.finishPreferred:gc.count                mixed  avgt   10          ~ 0              counts
+TanhBenchmark.scalarStrictMath                       common  avgt   10    19672.526 +/-    10.083   ns/op
+TanhBenchmark.scalarStrictMath:gc.alloc.rate         common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.scalarStrictMath:gc.alloc.rate.norm    common  avgt   10        0.069 +/-     0.001    B/op
+TanhBenchmark.scalarStrictMath:gc.count              common  avgt   10          ~ 0              counts
+TanhBenchmark.scalarStrictMath                        mixed  avgt   10    18451.139 +/-    31.799   ns/op
+TanhBenchmark.scalarStrictMath:gc.alloc.rate          mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.scalarStrictMath:gc.alloc.rate.norm     mixed  avgt   10        0.065 +/-     0.001    B/op
+TanhBenchmark.scalarStrictMath:gc.count               mixed  avgt   10          ~ 0              counts
+
+Benchmark result is saved to /home/runner/work/vfdlibm/vfdlibm/pair/base-3.json
+
+# round 3, head
+Benchmark                                          (inputs)  Mode  Cnt        Score       Error   Units
+TanhBenchmark.finish256                              common  avgt   10   872416.765 +/- 25775.683   ns/op
+TanhBenchmark.finish256:gc.alloc.rate                common  avgt   10     3360.501 +/-    99.285  MB/sec
+TanhBenchmark.finish256:gc.alloc.rate.norm           common  avgt   10  3074051.076 +/-     0.091    B/op
+TanhBenchmark.finish256:gc.count                     common  avgt   10      250.000              counts
+TanhBenchmark.finish256:gc.time                      common  avgt   10      160.000                  ms
+TanhBenchmark.finish256                               mixed  avgt   10   856011.588 +/-  5830.155   ns/op
+TanhBenchmark.finish256:gc.alloc.rate                 mixed  avgt   10     3424.232 +/-    23.455  MB/sec
+TanhBenchmark.finish256:gc.alloc.rate.norm            mixed  avgt   10  3074051.019 +/-     0.020    B/op
+TanhBenchmark.finish256:gc.count                      mixed  avgt   10      254.000              counts
+TanhBenchmark.finish256:gc.time                       mixed  avgt   10      162.000                  ms
+TanhBenchmark.finish512                              common  avgt   10   662459.250 +/-  6639.821   ns/op
+TanhBenchmark.finish512:gc.alloc.rate                common  avgt   10     3720.194 +/-    37.126  MB/sec
+TanhBenchmark.finish512:gc.alloc.rate.norm           common  avgt   10  2584578.334 +/-     0.024    B/op
+TanhBenchmark.finish512:gc.count                     common  avgt   10      244.000              counts
+TanhBenchmark.finish512:gc.time                      common  avgt   10      161.000                  ms
+TanhBenchmark.finish512                               mixed  avgt   10   673078.274 +/-  6734.027   ns/op
+TanhBenchmark.finish512:gc.alloc.rate                 mixed  avgt   10     3661.167 +/-    36.485  MB/sec
+TanhBenchmark.finish512:gc.alloc.rate.norm            mixed  avgt   10  2584578.373 +/-     0.025    B/op
+TanhBenchmark.finish512:gc.count                      mixed  avgt   10      257.000              counts
+TanhBenchmark.finish512:gc.time                       mixed  avgt   10      162.000                  ms
+TanhBenchmark.finishMax                              common  avgt   10    18027.820 +/-    52.452   ns/op
+TanhBenchmark.finishMax:gc.alloc.rate                common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishMax:gc.alloc.rate.norm           common  avgt   10        0.063 +/-     0.001    B/op
+TanhBenchmark.finishMax:gc.count                     common  avgt   10          ~ 0              counts
+TanhBenchmark.finishMax                               mixed  avgt   10    18021.658 +/-    35.874   ns/op
+TanhBenchmark.finishMax:gc.alloc.rate                 mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishMax:gc.alloc.rate.norm            mixed  avgt   10        0.063 +/-     0.001    B/op
+TanhBenchmark.finishMax:gc.count                      mixed  avgt   10          ~ 0              counts
+TanhBenchmark.finishPreferred                        common  avgt   10    18022.315 +/-    30.734   ns/op
+TanhBenchmark.finishPreferred:gc.alloc.rate          common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishPreferred:gc.alloc.rate.norm     common  avgt   10        0.063 +/-     0.001    B/op
+TanhBenchmark.finishPreferred:gc.count               common  avgt   10          ~ 0              counts
+TanhBenchmark.finishPreferred                         mixed  avgt   10    18025.383 +/-    30.286   ns/op
+TanhBenchmark.finishPreferred:gc.alloc.rate           mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishPreferred:gc.alloc.rate.norm      mixed  avgt   10        0.063 +/-     0.001    B/op
+TanhBenchmark.finishPreferred:gc.count                mixed  avgt   10          ~ 0              counts
+TanhBenchmark.scalarStrictMath                       common  avgt   10    19680.113 +/-    20.402   ns/op
+TanhBenchmark.scalarStrictMath:gc.alloc.rate         common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.scalarStrictMath:gc.alloc.rate.norm    common  avgt   10        0.069 +/-     0.001    B/op
+TanhBenchmark.scalarStrictMath:gc.count              common  avgt   10          ~ 0              counts
+TanhBenchmark.scalarStrictMath                        mixed  avgt   10    18442.889 +/-    20.224   ns/op
+TanhBenchmark.scalarStrictMath:gc.alloc.rate          mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.scalarStrictMath:gc.alloc.rate.norm     mixed  avgt   10        0.065 +/-     0.001    B/op
+TanhBenchmark.scalarStrictMath:gc.count               mixed  avgt   10          ~ 0              counts
+
+Benchmark result is saved to /home/runner/work/vfdlibm/vfdlibm/pair/head-3.json
+
+# round 4, base
+Benchmark                                          (inputs)  Mode  Cnt        Score      Error   Units
+TanhBenchmark.finish256                              common  avgt   10   758713.098 +/- 8754.014   ns/op
+TanhBenchmark.finish256:gc.alloc.rate                common  avgt   10     3438.724 +/-   39.448  MB/sec
+TanhBenchmark.finish256:gc.alloc.rate.norm           common  avgt   10  2736130.676 +/-    0.031    B/op
+TanhBenchmark.finish256:gc.count                     common  avgt   10      234.000             counts
+TanhBenchmark.finish256:gc.time                      common  avgt   10      141.000                 ms
+TanhBenchmark.finish256                               mixed  avgt   10   754543.304 +/- 7774.550   ns/op
+TanhBenchmark.finish256:gc.alloc.rate                 mixed  avgt   10     3462.793 +/-   35.485  MB/sec
+TanhBenchmark.finish256:gc.alloc.rate.norm            mixed  avgt   10  2740354.661 +/-    0.027    B/op
+TanhBenchmark.finish256:gc.count                      mixed  avgt   10      260.000             counts
+TanhBenchmark.finish256:gc.time                       mixed  avgt   10      156.000                 ms
+TanhBenchmark.finish512                              common  avgt   10   610973.175 +/- 9758.808   ns/op
+TanhBenchmark.finish512:gc.alloc.rate                common  avgt   10     3667.979 +/-   57.886  MB/sec
+TanhBenchmark.finish512:gc.alloc.rate.norm           common  avgt   10  2350082.155 +/-    0.034    B/op
+TanhBenchmark.finish512:gc.count                     common  avgt   10      257.000             counts
+TanhBenchmark.finish512:gc.time                      common  avgt   10      152.000                 ms
+TanhBenchmark.finish512                               mixed  avgt   10   607703.535 +/- 6182.726   ns/op
+TanhBenchmark.finish512:gc.alloc.rate                 mixed  avgt   10     3697.425 +/-   37.524  MB/sec
+TanhBenchmark.finish512:gc.alloc.rate.norm            mixed  avgt   10  2356418.143 +/-    0.022    B/op
+TanhBenchmark.finish512:gc.count                      mixed  avgt   10      266.000             counts
+TanhBenchmark.finish512:gc.time                       mixed  avgt   10      151.000                 ms
+TanhBenchmark.finishMax                              common  avgt   10    17301.415 +/-    2.365   ns/op
+TanhBenchmark.finishMax:gc.alloc.rate                common  avgt   10        0.003 +/-    0.001  MB/sec
+TanhBenchmark.finishMax:gc.alloc.rate.norm           common  avgt   10        0.061 +/-    0.001    B/op
+TanhBenchmark.finishMax:gc.count                     common  avgt   10          ~ 0             counts
+TanhBenchmark.finishMax                               mixed  avgt   10    20577.702 +/-   32.988   ns/op
+TanhBenchmark.finishMax:gc.alloc.rate                 mixed  avgt   10        0.003 +/-    0.001  MB/sec
+TanhBenchmark.finishMax:gc.alloc.rate.norm            mixed  avgt   10        0.072 +/-    0.001    B/op
+TanhBenchmark.finishMax:gc.count                      mixed  avgt   10          ~ 0             counts
+TanhBenchmark.finishPreferred                        common  avgt   10    17257.085 +/-    3.270   ns/op
+TanhBenchmark.finishPreferred:gc.alloc.rate          common  avgt   10        0.003 +/-    0.001  MB/sec
+TanhBenchmark.finishPreferred:gc.alloc.rate.norm     common  avgt   10        0.060 +/-    0.001    B/op
+TanhBenchmark.finishPreferred:gc.count               common  avgt   10          ~ 0             counts
+TanhBenchmark.finishPreferred                         mixed  avgt   10    20581.864 +/-   26.476   ns/op
+TanhBenchmark.finishPreferred:gc.alloc.rate           mixed  avgt   10        0.003 +/-    0.001  MB/sec
+TanhBenchmark.finishPreferred:gc.alloc.rate.norm      mixed  avgt   10        0.072 +/-    0.001    B/op
+TanhBenchmark.finishPreferred:gc.count                mixed  avgt   10          ~ 0             counts
+TanhBenchmark.scalarStrictMath                       common  avgt   10    19678.170 +/-    9.899   ns/op
+TanhBenchmark.scalarStrictMath:gc.alloc.rate         common  avgt   10        0.003 +/-    0.001  MB/sec
+TanhBenchmark.scalarStrictMath:gc.alloc.rate.norm    common  avgt   10        0.069 +/-    0.001    B/op
+TanhBenchmark.scalarStrictMath:gc.count              common  avgt   10          ~ 0             counts
+TanhBenchmark.scalarStrictMath                        mixed  avgt   10    18436.287 +/-    2.833   ns/op
+TanhBenchmark.scalarStrictMath:gc.alloc.rate          mixed  avgt   10        0.003 +/-    0.001  MB/sec
+TanhBenchmark.scalarStrictMath:gc.alloc.rate.norm     mixed  avgt   10        0.065 +/-    0.001    B/op
+TanhBenchmark.scalarStrictMath:gc.count               mixed  avgt   10          ~ 0             counts
+
+Benchmark result is saved to /home/runner/work/vfdlibm/vfdlibm/pair/base-4.json
+
+# round 4, head
+Benchmark                                          (inputs)  Mode  Cnt        Score       Error   Units
+TanhBenchmark.finish256                              common  avgt   10   872861.159 +/- 16744.464   ns/op
+TanhBenchmark.finish256:gc.alloc.rate                common  avgt   10     3358.395 +/-    64.637  MB/sec
+TanhBenchmark.finish256:gc.alloc.rate.norm           common  avgt   10  3074051.077 +/-     0.055    B/op
+TanhBenchmark.finish256:gc.count                     common  avgt   10      244.000              counts
+TanhBenchmark.finish256:gc.time                      common  avgt   10      157.000                  ms
+TanhBenchmark.finish256                               mixed  avgt   10   857988.588 +/- 13732.413   ns/op
+TanhBenchmark.finish256:gc.alloc.rate                 mixed  avgt   10     3416.447 +/-    55.192  MB/sec
+TanhBenchmark.finish256:gc.alloc.rate.norm            mixed  avgt   10  3074051.026 +/-     0.048    B/op
+TanhBenchmark.finish256:gc.count                      mixed  avgt   10      253.000              counts
+TanhBenchmark.finish256:gc.time                       mixed  avgt   10      154.000                  ms
+TanhBenchmark.finish512                              common  avgt   10   662972.384 +/-  7011.044   ns/op
+TanhBenchmark.finish512:gc.alloc.rate                common  avgt   10     3717.350 +/-    39.497  MB/sec
+TanhBenchmark.finish512:gc.alloc.rate.norm           common  avgt   10  2584578.337 +/-     0.024    B/op
+TanhBenchmark.finish512:gc.count                     common  avgt   10      257.000              counts
+TanhBenchmark.finish512:gc.time                      common  avgt   10      163.000                  ms
+TanhBenchmark.finish512                               mixed  avgt   10   660869.277 +/-  6123.248   ns/op
+TanhBenchmark.finish512:gc.alloc.rate                 mixed  avgt   10     3729.327 +/-    34.423  MB/sec
+TanhBenchmark.finish512:gc.alloc.rate.norm            mixed  avgt   10  2584578.331 +/-     0.021    B/op
+TanhBenchmark.finish512:gc.count                      mixed  avgt   10      265.000              counts
+TanhBenchmark.finish512:gc.time                       mixed  avgt   10      158.000                  ms
+TanhBenchmark.finishMax                              common  avgt   10    18021.213 +/-    32.182   ns/op
+TanhBenchmark.finishMax:gc.alloc.rate                common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishMax:gc.alloc.rate.norm           common  avgt   10        0.063 +/-     0.001    B/op
+TanhBenchmark.finishMax:gc.count                     common  avgt   10          ~ 0              counts
+TanhBenchmark.finishMax                               mixed  avgt   10    18020.800 +/-    32.270   ns/op
+TanhBenchmark.finishMax:gc.alloc.rate                 mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishMax:gc.alloc.rate.norm            mixed  avgt   10        0.063 +/-     0.001    B/op
+TanhBenchmark.finishMax:gc.count                      mixed  avgt   10          ~ 0              counts
+TanhBenchmark.finishPreferred                        common  avgt   10    18019.239 +/-    36.722   ns/op
+TanhBenchmark.finishPreferred:gc.alloc.rate          common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishPreferred:gc.alloc.rate.norm     common  avgt   10        0.063 +/-     0.001    B/op
+TanhBenchmark.finishPreferred:gc.count               common  avgt   10          ~ 0              counts
+TanhBenchmark.finishPreferred                         mixed  avgt   10    18021.521 +/-    37.477   ns/op
+TanhBenchmark.finishPreferred:gc.alloc.rate           mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishPreferred:gc.alloc.rate.norm      mixed  avgt   10        0.063 +/-     0.001    B/op
+TanhBenchmark.finishPreferred:gc.count                mixed  avgt   10          ~ 0              counts
+TanhBenchmark.scalarStrictMath                       common  avgt   10    19684.304 +/-    61.102   ns/op
+TanhBenchmark.scalarStrictMath:gc.alloc.rate         common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.scalarStrictMath:gc.alloc.rate.norm    common  avgt   10        0.069 +/-     0.001    B/op
+TanhBenchmark.scalarStrictMath:gc.count              common  avgt   10          ~ 0              counts
+TanhBenchmark.scalarStrictMath                        mixed  avgt   10    18432.281 +/-     5.561   ns/op
+TanhBenchmark.scalarStrictMath:gc.alloc.rate          mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.scalarStrictMath:gc.alloc.rate.norm     mixed  avgt   10        0.065 +/-     0.001    B/op
+TanhBenchmark.scalarStrictMath:gc.count               mixed  avgt   10          ~ 0              counts
+
+Benchmark result is saved to /home/runner/work/vfdlibm/vfdlibm/pair/head-4.json
+
+# round 5, base
+Benchmark                                          (inputs)  Mode  Cnt        Score      Error   Units
+TanhBenchmark.finish256                              common  avgt   10   742193.181 +/- 5700.259   ns/op
+TanhBenchmark.finish256:gc.alloc.rate                common  avgt   10     3514.909 +/-   26.907  MB/sec
+TanhBenchmark.finish256:gc.alloc.rate.norm           common  avgt   10  2736130.617 +/-    0.020    B/op
+TanhBenchmark.finish256:gc.count                     common  avgt   10      268.000             counts
+TanhBenchmark.finish256:gc.time                      common  avgt   10      155.000                 ms
+TanhBenchmark.finish256                               mixed  avgt   10   767666.372 +/- 7856.939   ns/op
+TanhBenchmark.finish256:gc.alloc.rate                 mixed  avgt   10     3403.846 +/-   35.072  MB/sec
+TanhBenchmark.finish256:gc.alloc.rate.norm            mixed  avgt   10  2740354.707 +/-    0.028    B/op
+TanhBenchmark.finish256:gc.count                      mixed  avgt   10      239.000             counts
+TanhBenchmark.finish256:gc.time                       mixed  avgt   10      148.000                 ms
+TanhBenchmark.finish512                              common  avgt   10   607557.309 +/- 4344.109   ns/op
+TanhBenchmark.finish512:gc.alloc.rate                common  avgt   10     3688.215 +/-   26.553  MB/sec
+TanhBenchmark.finish512:gc.alloc.rate.norm           common  avgt   10  2350082.143 +/-    0.015    B/op
+TanhBenchmark.finish512:gc.count                     common  avgt   10      260.000             counts
+TanhBenchmark.finish512:gc.time                      common  avgt   10      147.000                 ms
+TanhBenchmark.finish512                               mixed  avgt   10   603663.362 +/- 3663.696   ns/op
+TanhBenchmark.finish512:gc.alloc.rate                 mixed  avgt   10     3721.876 +/-   22.252  MB/sec
+TanhBenchmark.finish512:gc.alloc.rate.norm            mixed  avgt   10  2356418.129 +/-    0.013    B/op
+TanhBenchmark.finish512:gc.count                      mixed  avgt   10      251.000             counts
+TanhBenchmark.finish512:gc.time                       mixed  avgt   10      143.000                 ms
+TanhBenchmark.finishMax                              common  avgt   10    17286.631 +/-   36.423   ns/op
+TanhBenchmark.finishMax:gc.alloc.rate                common  avgt   10        0.003 +/-    0.001  MB/sec
+TanhBenchmark.finishMax:gc.alloc.rate.norm           common  avgt   10        0.060 +/-    0.001    B/op
+TanhBenchmark.finishMax:gc.count                     common  avgt   10          ~ 0             counts
+TanhBenchmark.finishMax                               mixed  avgt   10    20554.650 +/-    5.301   ns/op
+TanhBenchmark.finishMax:gc.alloc.rate                 mixed  avgt   10        0.003 +/-    0.001  MB/sec
+TanhBenchmark.finishMax:gc.alloc.rate.norm            mixed  avgt   10        0.072 +/-    0.001    B/op
+TanhBenchmark.finishMax:gc.count                      mixed  avgt   10          ~ 0             counts
+TanhBenchmark.finishPreferred                        common  avgt   10    17283.134 +/-   40.164   ns/op
+TanhBenchmark.finishPreferred:gc.alloc.rate          common  avgt   10        0.003 +/-    0.001  MB/sec
+TanhBenchmark.finishPreferred:gc.alloc.rate.norm     common  avgt   10        0.060 +/-    0.001    B/op
+TanhBenchmark.finishPreferred:gc.count               common  avgt   10          ~ 0             counts
+TanhBenchmark.finishPreferred                         mixed  avgt   10    20561.911 +/-   10.415   ns/op
+TanhBenchmark.finishPreferred:gc.alloc.rate           mixed  avgt   10        0.003 +/-    0.001  MB/sec
+TanhBenchmark.finishPreferred:gc.alloc.rate.norm      mixed  avgt   10        0.072 +/-    0.001    B/op
+TanhBenchmark.finishPreferred:gc.count                mixed  avgt   10          ~ 0             counts
+TanhBenchmark.scalarStrictMath                       common  avgt   10    19678.117 +/-    7.168   ns/op
+TanhBenchmark.scalarStrictMath:gc.alloc.rate         common  avgt   10        0.003 +/-    0.001  MB/sec
+TanhBenchmark.scalarStrictMath:gc.alloc.rate.norm    common  avgt   10        0.069 +/-    0.001    B/op
+TanhBenchmark.scalarStrictMath:gc.count              common  avgt   10          ~ 0             counts
+TanhBenchmark.scalarStrictMath                        mixed  avgt   10    18435.428 +/-   10.835   ns/op
+TanhBenchmark.scalarStrictMath:gc.alloc.rate          mixed  avgt   10        0.003 +/-    0.001  MB/sec
+TanhBenchmark.scalarStrictMath:gc.alloc.rate.norm     mixed  avgt   10        0.064 +/-    0.001    B/op
+TanhBenchmark.scalarStrictMath:gc.count               mixed  avgt   10          ~ 0             counts
+
+Benchmark result is saved to /home/runner/work/vfdlibm/vfdlibm/pair/base-5.json
+
+# round 5, head
+Benchmark                                          (inputs)  Mode  Cnt        Score       Error   Units
+TanhBenchmark.finish256                              common  avgt   10   852927.678 +/- 32322.801   ns/op
+TanhBenchmark.finish256:gc.alloc.rate                common  avgt   10     3438.037 +/-   128.385  MB/sec
+TanhBenchmark.finish256:gc.alloc.rate.norm           common  avgt   10  3074051.008 +/-     0.114    B/op
+TanhBenchmark.finish256:gc.count                     common  avgt   10      250.000              counts
+TanhBenchmark.finish256:gc.time                      common  avgt   10      145.000                  ms
+TanhBenchmark.finish256                               mixed  avgt   10   863406.512 +/- 12781.385   ns/op
+TanhBenchmark.finish256:gc.alloc.rate                 mixed  avgt   10     3395.192 +/-    50.639  MB/sec
+TanhBenchmark.finish256:gc.alloc.rate.norm            mixed  avgt   10  3074051.045 +/-     0.045    B/op
+TanhBenchmark.finish256:gc.count                      mixed  avgt   10      252.000              counts
+TanhBenchmark.finish256:gc.time                       mixed  avgt   10      144.000                  ms
+TanhBenchmark.finish512                              common  avgt   10   679495.183 +/- 17634.033   ns/op
+TanhBenchmark.finish512:gc.alloc.rate                common  avgt   10     3627.399 +/-    94.436  MB/sec
+TanhBenchmark.finish512:gc.alloc.rate.norm           common  avgt   10  2584578.394 +/-     0.060    B/op
+TanhBenchmark.finish512:gc.count                     common  avgt   10      235.000              counts
+TanhBenchmark.finish512:gc.time                      common  avgt   10      143.000                  ms
+TanhBenchmark.finish512                               mixed  avgt   10   670207.025 +/- 22230.107   ns/op
+TanhBenchmark.finish512:gc.alloc.rate                 mixed  avgt   10     3678.601 +/-   122.041  MB/sec
+TanhBenchmark.finish512:gc.alloc.rate.norm            mixed  avgt   10  2584578.364 +/-     0.078    B/op
+TanhBenchmark.finish512:gc.count                      mixed  avgt   10      258.000              counts
+TanhBenchmark.finish512:gc.time                       mixed  avgt   10      149.000                  ms
+TanhBenchmark.finishMax                              common  avgt   10    18020.144 +/-    35.650   ns/op
+TanhBenchmark.finishMax:gc.alloc.rate                common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishMax:gc.alloc.rate.norm           common  avgt   10        0.063 +/-     0.001    B/op
+TanhBenchmark.finishMax:gc.count                     common  avgt   10          ~ 0              counts
+TanhBenchmark.finishMax                               mixed  avgt   10    17998.789 +/-     6.715   ns/op
+TanhBenchmark.finishMax:gc.alloc.rate                 mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishMax:gc.alloc.rate.norm            mixed  avgt   10        0.063 +/-     0.001    B/op
+TanhBenchmark.finishMax:gc.count                      mixed  avgt   10          ~ 0              counts
+TanhBenchmark.finishPreferred                        common  avgt   10    18019.360 +/-    34.798   ns/op
+TanhBenchmark.finishPreferred:gc.alloc.rate          common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishPreferred:gc.alloc.rate.norm     common  avgt   10        0.063 +/-     0.001    B/op
+TanhBenchmark.finishPreferred:gc.count               common  avgt   10          ~ 0              counts
+TanhBenchmark.finishPreferred                         mixed  avgt   10    18022.602 +/-    32.495   ns/op
+TanhBenchmark.finishPreferred:gc.alloc.rate           mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.finishPreferred:gc.alloc.rate.norm      mixed  avgt   10        0.063 +/-     0.001    B/op
+TanhBenchmark.finishPreferred:gc.count                mixed  avgt   10          ~ 0              counts
+TanhBenchmark.scalarStrictMath                       common  avgt   10    19664.570 +/-     8.772   ns/op
+TanhBenchmark.scalarStrictMath:gc.alloc.rate         common  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.scalarStrictMath:gc.alloc.rate.norm    common  avgt   10        0.069 +/-     0.001    B/op
+TanhBenchmark.scalarStrictMath:gc.count              common  avgt   10          ~ 0              counts
+TanhBenchmark.scalarStrictMath                        mixed  avgt   10    18451.667 +/-    36.422   ns/op
+TanhBenchmark.scalarStrictMath:gc.alloc.rate          mixed  avgt   10        0.003 +/-     0.001  MB/sec
+TanhBenchmark.scalarStrictMath:gc.alloc.rate.norm     mixed  avgt   10        0.065 +/-     0.001    B/op
+TanhBenchmark.scalarStrictMath:gc.count               mixed  avgt   10          ~ 0              counts
+
+Benchmark result is saved to /home/runner/work/vfdlibm/vfdlibm/pair/head-5.json

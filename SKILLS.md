@@ -657,9 +657,11 @@ mnemonic); the other operations count the same at both widths.
   above stay the only ones headline numbers come from. The timings of this one (`exp`, `hypot` and
   `tanh`, `bench/results/*-neoversen2-2026-11-29.txt`, a run and its re-run each, agreeing within
   0.4%) read, for `StrictMath` over the default arm at 128 bits, `exp` 2.61x common and 1.89x mixed,
-  `hypot` 0.70x and 0.80x, `tanh` 1.14x and 0.90x: the vector arms of `hypot` and `tanh` do not beat
-  the scalar loop on mixed data, and `hypot`'s does not on common data either; the files do not say
-  why.
+  `hypot` 0.70x and 0.80x, `tanh` 1.14x and 0.90x (`tanh` as it was before its non-finite lanes
+  became blends; the pair file `tanh-pair-neoversen2-2026-11-30.txt` reads the merged blends against it, and
+  they read 1.09x and 1.02x of the scalar loop on common and mixed data): the vector arms of
+  `hypot` and `tanh` do not beat the scalar loop on mixed data, and
+  `hypot`'s does not on common data either; the files do not say why.
   Whether the ports' arms should differ on Arm waits for host runs.
 - **The EPYC 9V74 is not a host: its runners expose no AVX-512.** The three GitHub 9V74 VMs that
   Varka measured had no `avx512` flags and ran at `UseAVX=2`, `MaxVectorSize=32`, so a 9V74 file
@@ -1579,18 +1581,43 @@ mnemonic); the other operations count the same at both widths.
   The kept arguments lie in `(-2, -2^-54]` and `[2, 44)`, none of expm1's early returns; that is
   the port's one hinge (`PROOFS.md`, L23), and `TanhTest.falseHingesAreCaught` shows the check
   failing for a tiny word one lower, a split at 32 and a limit at 368.
-- **Every finite lane in the vector; only the non-finite ones per lane.** The saturated range
-  from 22 up is a constant, `one - tiny`, and the sign, so it is blended rather than finished.
-  The infinities and NaNs, the C's first branch (`one/x+-one`), are finished by `StrictMath.tanh`:
-  computing them in the vector would make a kept `NaN` in the vector, whose payload IEEE leaves
-  open, and need an observation like hypot's L22. CI's `bench/alloc-check.py` holds
+- **Every lane in the vector, the non-finite ones as blends.** The saturated range from 22 up is a
+  constant, `one - tiny`, and the sign, so it is blended rather than finished. The infinities and
+  NaNs, the C's first branch (`one/x+-one`), were finished per lane by `StrictMath.tanh` at first,
+  and are blends now with no floating-point operation: `+1` and `-1` for the infinities (R4) and
+  the input's bits with the quiet bit set for the NaNs, on one observation about `StrictMath`.
+  CI's `bench/alloc-check.py` holds
   `TanhBenchmark`'s rows; `tanh-epyc7763-2026-11-29.txt` and
   `tanh-epyc9v45-2026-11-29.txt` read them.
-- **On AVX2 the vector arm does not beat the scalar loop on common data.** The EPYC 7763 reads
-  `StrictMath` over `tanh` at 0.95x to 0.96x on common data (about 1.05 times the time) and 1.32x
-  to 1.34x on mixed data, in a run and its re-run, at 256 bits, at the preferred species and at
-  `SPECIES_MAX`; the EPYC 9V45 (AVX-512), one run, reads 3.00x and 1.78x at the preferred species.
-  The cause is not established here, and no document should say `tanh` is faster on AVX2.
+- **`tanh`'s AVX2 arm read at the scalar loop's speed until its non-finite lanes were blends; the
+  cause is open.**
+  `tanh-epyc7763-2026-11-29.txt` reads `StrictMath` over the arm at 0.95x to 0.96x on common data
+  and 1.32x to 1.34x on mixed data, where the AVX-512 host reads 3.00x and 1.78x
+  (`tanh-epyc9v45-2026-11-29.txt`). The non-finite lanes are blends now, with no call and no
+  floating-point operation in the body (an infinity is +1 or -1, a NaN is the input's bits with
+  the quiet bit set), and the speed moved with that change. The code that is merged reads, one
+  pair each: on the EPYC 7763 (`tanh-pair-epyc7763-2026-11-30.txt`) the common rows 54% faster and
+  the mixed rows 3% to 4% slower, under the pair's 10%; on the Arm host
+  (`tanh-pair-neoversen2-2026-11-30.txt`) the common rows 4% slower, under 10%, and the mixed rows
+  14% faster, the arm reading 1.09x of the scalar loop on common data and 1.02x on mixed data, so
+  it barely beats the scalar loop there. Both verdicts count the software-width rows as slower,
+  which no client runs on those hosts. On the three AVX-512 hosts the merged code reads, one pair
+  each (`tanh-pair-xeon6973p-2026-11-30.txt`, `tanh-pair-xeon8573c-2026-11-30.txt`,
+  `tanh-pair-epyc9v45-2026-11-30.txt`): the common rows from 6% slower to 8% faster, none counting
+  by the pair's 10% (the Xeons mostly 2% to 6% slower, one row 1% faster, the EPYC 9V45 1% to 8%
+  faster), and the mixed rows 7% to 18% faster, no row slower by 10% anywhere. Earlier heads,
+  which computed the infinities with a vector divide, read the EPYC 7763's common rows 64% faster
+  (`tanh-pair-epyc7763-2026-11-29.txt`) and the Arm host's common rows 6% slower and mixed rows
+  11.6% faster (`tanh-pair-neoversen2-2026-11-29.txt`), and the EPYC 9V45's mixed rows 15% to 17%
+  faster with the common rows within the pair's 10% (`tanh-pair-epyc9v45-2026-11-29.txt`). What
+  the pairs do not show is that taking the call out is the cause: diagnostic runs on a branch that
+  was never merged (issue 202 holds them, not as committed results, so their figures are not
+  quoted here) found the slow and the fast compile to be the same machine code, and the speed to
+  depend on where the compiled frame sits on the stack, which a change of frame moves. So the
+  change may have moved the frame, and an unrelated edit may move it back; what the CPU does at a
+  slow position is not settled. A benchmark whose data has no rare lane reads a rare branch that
+  was never taken, which is what a caller without infinities or NaNs has, so the `common` rows are
+  the ones to read first.
 - **The 22 is not tight, and the split's word barely matters.** From about 19.06 (the double
   `TanhTest.firstSaturated` finds) the second form rounds to 1, so moving line 67's 22 to 20
   changed none of 2^22 draws of `[16, 22)`; moved to 16 it changed 2141980, which is

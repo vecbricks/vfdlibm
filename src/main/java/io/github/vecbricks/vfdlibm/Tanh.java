@@ -34,9 +34,10 @@ import jdk.incubator.vector.VectorSpecies;
  * = 1}, with {@code t = expm1(-two*|x|)}, {@code z = -t/(t+two)}; from 1 to 22, with {@code t =
  * expm1(two*|x|)}, {@code z = one - two/(t+two)}; from 22 up {@code z = one - tiny}, which is 1;
  * and return {@code z} with {@code x}'s sign, {@code -z} for a negative {@code x}. An infinity or a
- * NaN returns {@code one/x+one} or {@code one/x-one}. Every operation is the C's, in the C's order,
- * with no fused multiply-add and no reassociation. The port's one {@code expm1} call where the C
- * makes two, and its one division for the C's two forms, are {@code PROOFS.md}'s L23: its hinge
+ * NaN returns {@code one/x+one} or {@code one/x-one}; the port gives +-1 and a quieted NaN by
+ * blends, below. Every other operation is the C's, in the C's order, with no fused multiply-add
+ * and no reassociation. The port's one {@code expm1} call where the C makes two, and its one
+ * division for the C's two forms, are {@code PROOFS.md}'s L23: its hinge
  * is that every lane whose {@code expm1} is kept lies outside {@link Expm1#expm1Rare}, and it
  * rests on L13's blend argument and, through {@link Expm1#expm1Core}, on L10 and L11 and exp's
  * L1, L2 and L5.
@@ -54,18 +55,21 @@ import jdk.incubator.vector.VectorSpecies;
  * NaNs' aside, take {@code one - tiny}, and the sign is applied as the C's last line does, to every
  * lane but the tiny ones, which return before it.
  *
- * <p>The C's first branch, an infinity or a NaN ({@code ix >= 0x7ff00000}), is the one rare path,
- * finished per lane with {@code StrictMath.tanh}, as sinh finishes its own non-finite lanes. So no
- * kept lane is a {@code NaN} made in the vector, and L13's exception for a {@code NaN}'s payload
- * is not needed. Every finite lane, the saturated ones included, is computed in the vector.
+ * <p>The C's first branch, an infinity or a NaN ({@code ix >= 0x7ff00000}), returns {@code
+ * one/x+one} for {@code jx >= 0} and {@code one/x-one} below; the port computes it in the vector
+ * as blends, with no call per lane and no floating-point operation ({@code PROOFS.md}, L24 (c)): an
+ * infinity gives {@code +1} or {@code -1} by its sign (R4), and a NaN lane is its input's bits with
+ * the quiet bit set, by integer operations, which is what {@code StrictMath.tanh} returns (observed
+ * by a test, not proven). Every lane, the saturated and the non-finite ones included, is computed
+ * in the vector.
  *
  * <p>The C's {@code int} words stay in int lanes, as in {@code Sinh}: {@code jx} is the high
  * word, signed, with the double vector's lane count at half its bits, and every test is the C's
  * compare of {@code ix = jx&0x7fffffff}, or of {@code jx} against 0 for the sign. C2 stops
  * inlining once the compiled graph passes {@code NodeCountInliningCutoff}, so every call this body
  * makes comes first, {@code Lanes.intSpecies} and {@code Lanes.hiInt}, then {@link
- * Expm1#expm1Core} as soon as its argument exists; after it there are only Vector API operations
- * and the per-lane finish written out in the body.
+ * Expm1#expm1Core} as soon as its argument exists; after it there are only Vector API operations,
+ * and the body calls nothing per lane.
  */
 final class Tanh {
 
@@ -77,7 +81,9 @@ final class Tanh {
   static final double SATURATED = ONE - TINY;
 
   // The high words s_tanh.c compares ix against.
-  /** {@code ix >= 0x7ff00000}: an infinity or a NaN, the lanes finished per lane (line 61). */
+  /** The quiet bit of a double NaN: the bit that {@code StrictMath.tanh} sets in a NaN it returns. */
+  static final long QUIET_BIT = 0x0008000000000000L;
+  /** {@code ix >= 0x7ff00000}: an infinity or a NaN, the lanes of lines 61-63 (L24 (c)). */
   static final int HX_NON_FINITE = 0x7ff00000;
   /** {@code |x| < 22}: the lanes of the expm1 forms and the tiny return (line 67). */
   static final int HX_LIMIT = 0x40360000;
@@ -91,6 +97,8 @@ final class Tanh {
   static final String TINY_MOVED = "tanh.tinyMoved";
   static final String THRESHOLD_MOVED = "tanh.thresholdMoved";
   static final String TWO_ONE_ULP_OFF = "tanh.twoOneUlpOff";
+  static final String NON_FINITE_SIGN_DROPPED = "tanh.nonFiniteSignDropped";
+  static final String NON_FINITE_NAN_CANONICAL = "tanh.nonFiniteNanCanonical";
   // Read once into constants, so the body holds no call and an unplanted fault folds away.
   /**
    * Moves line 70's split from {@code |x| = 1} to {@code |x| = 2}: the lanes of {@code [1, 2)}
@@ -119,13 +127,23 @@ final class Tanh {
    * changed).
    */
   private static final double TWO_USED = Faults.is(TWO_ONE_ULP_OFF) ? Math.nextUp(TWO) : TWO;
+  /**
+   * The sign dropped from the infinities' value ({@code +1} for every infinity, as line 62's
+   * {@code one/x+one} gives): a negative infinity gives +1 where the C gives -1 (every negative
+   * infinity changes; a NaN's lanes do not).
+   */
+  private static final boolean DROPPING_NON_FINITE_SIGN = Faults.is(NON_FINITE_SIGN_DROPPED);
+  /**
+   * A NaN lane returns the canonical NaN instead of its input's bits with the quiet bit set: the
+   * payload and the sign of a NaN input are lost (every NaN lane with a payload or a sign changes).
+   */
+  private static final boolean CANONICAL_NAN = Faults.is(NON_FINITE_NAN_CANONICAL);
 
   private Tanh() {}
 
   /**
-   * tanh with the non-finite lanes finished per lane. {@code live} is null for every lane;
-   * otherwise only live lanes are computed, inactive lanes return {@code x}'s lane untouched, and
-   * an inactive lane never takes the per-lane finish.
+   * tanh, every lane in the vector. {@code live} is null for every lane; otherwise only live lanes
+   * are computed and inactive lanes return {@code x}'s lane untouched.
    */
   static DoubleVector tanh(DoubleVector x, VectorMask<Double> live) {
     VectorSpecies<Double> species = x.species();
@@ -158,52 +176,25 @@ final class Tanh {
     // Lines 68-69: |x| < 2^-55 returns x*(one+x), before line 81's sign.
     result = result.blend(x.mul(DoubleVector.broadcast(species, ONE).add(x)), tiny);
 
+    // Lines 61-63, the infinities and NaNs (ix >= 0x7ff00000): one/x+one for jx >= 0, one/x-one
+    // below, as blends in the vector, with no call per lane and no per-lane step (PROOFS.md, L24
+    // (c)). They are blended last: the C returns on them before any other line, and no other
+    // lane's value depends on them. Every lane of a vector is computed here. An infinity's value
+    // is +1 or -1 by its sign (R4: one/inf is 0 of the sign of x, and 0+one, -0-one are 1 and -1),
+    // so no divide, add or subtract is done. A NaN lane is not computed by floating point at all:
+    // its result is x's bits with the quiet bit set, by integer operations, which is the NaN that
+    // StrictMath.tanh returns (TanhTest.strictMathQuietsEveryNaN checks it), so what a vector unit
+    // does with a NaN's payload and sign never matters.
+    VectorMask<Double> nonFinite = ix.compare(VectorOperators.GE, HX_NON_FINITE).cast(species);
+    DoubleVector special = DoubleVector.broadcast(species, ONE)
+        .blend(DROPPING_NON_FINITE_SIGN ? DoubleVector.broadcast(species, ONE)
+            : DoubleVector.broadcast(species, -ONE), negative);
+    DoubleVector quieted = CANONICAL_NAN ? DoubleVector.broadcast(species, Double.NaN)
+        : x.reinterpretAsLongs().or(QUIET_BIT).reinterpretAsDoubles();
+    special = special.blend(quieted, x.test(VectorOperators.IS_NAN));
+    result = result.blend(special, nonFinite);
     if (live != null) {
       result = x.blend(result, live);
-    }
-    // Lines 61-63, the infinities and NaNs, are finished per lane, written out here with no call
-    // that takes a vector, as Sinh's finish is: lane and withLane are lane extract and insert,
-    // which C2 intrinsifies for the fixed shapes, and the only call is StrictMath.tanh on a
-    // double. The first eight lanes have constant indices, which C2 intrinsifies at SPECIES_MAX
-    // too, and the loop takes the lanes past eight. rare is and-ed with live, so an inactive
-    // lane is never rewritten.
-    VectorMask<Double> rare = ix.compare(VectorOperators.GE, HX_NON_FINITE).cast(species);
-    if (live != null) {
-      rare = rare.and(live);
-    }
-    if (rare.anyTrue()) {
-      long rareLanes = rare.toLong();
-      int lanes = x.length();
-      if (lanes > 0 && (rareLanes & 1L) != 0) {
-        result = result.withLane(0, StrictMath.tanh(x.lane(0)));
-      }
-      if (lanes > 1 && (rareLanes & 2L) != 0) {
-        result = result.withLane(1, StrictMath.tanh(x.lane(1)));
-      }
-      if (lanes > 2 && (rareLanes & 4L) != 0) {
-        result = result.withLane(2, StrictMath.tanh(x.lane(2)));
-      }
-      if (lanes > 3 && (rareLanes & 8L) != 0) {
-        result = result.withLane(3, StrictMath.tanh(x.lane(3)));
-      }
-      if (lanes > 4 && (rareLanes & 16L) != 0) {
-        result = result.withLane(4, StrictMath.tanh(x.lane(4)));
-      }
-      if (lanes > 5 && (rareLanes & 32L) != 0) {
-        result = result.withLane(5, StrictMath.tanh(x.lane(5)));
-      }
-      if (lanes > 6 && (rareLanes & 64L) != 0) {
-        result = result.withLane(6, StrictMath.tanh(x.lane(6)));
-      }
-      if (lanes > 7 && (rareLanes & 128L) != 0) {
-        result = result.withLane(7, StrictMath.tanh(x.lane(7)));
-      }
-      rareLanes &= ~0xffL;
-      while (rareLanes != 0) {
-        int lane = Long.numberOfTrailingZeros(rareLanes);
-        rareLanes &= rareLanes - 1;
-        result = result.withLane(lane, StrictMath.tanh(x.lane(lane)));
-      }
     }
     return result;
   }
