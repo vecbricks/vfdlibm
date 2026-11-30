@@ -6,7 +6,7 @@
 # is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either
 # express or implied. See the License for the specific language governing permissions and
 # limitations under the License.
-"""Writes the figures of the post "The same machine code, twice the time" into img/.
+"""Writes the figures of the post "The same machine code, two speeds" into img/.
 
 It reuses ../figures.py's drawing (its Fig class, sizes and colours), writing here instead:
 
@@ -153,13 +153,15 @@ def fig_sweep():
     allp = p8 + p0
     slow = [o for o, r in allp if r > 1.05]
     assert min(slow) == 3344 and max(slow) == 4080, (min(slow), max(slow))
-    assert all(r < 1.01 for o, r in allp if o < 3328), "a slow position below the straddle"
+    quiet = max(r for o, r in allp if o < 3328)
+    assert quiet < 1.02, f"a slow position below the straddle: {quiet}"
+    quiet_pct = f"{100 * (quiet - 1):.1f}"
     top = max(r for o, r in allp)
     f = Fig("frame-sweep", "Moving a frame down the stack",
             "One C kernel, no JVM: its time at 512 frame positions, 16 bytes apart, against the page offset of its array.",
-            f"The kernel's time is within 1% of the fastest at every position whose 768-byte array "
-            f"fits in its page, and up to {100 * (top - 1):.0f}% slower at every position where it "
-            "reaches past the page's end, from page offset 3344 to 4080.")
+            f"The kernel's time is within {quiet_pct}% of the fastest at every position whose 768-byte "
+            f"array fits in its page, and up to {100 * (top - 1):.0f}% slower at every position where "
+            "it reaches past the page's end, from page offset 3344 to 4080.")
     y = f.header()
     cx0, cx1 = M + 44, M + IW - 8
     cy0, cy1 = y + 12, y + 210          # the plot's top and bottom
@@ -195,7 +197,7 @@ def fig_sweep():
                      "each variant pinned to one Zen 5 core (data/frame-position-sweep-off*-launch*.txt). "
                      "Both variants and both launches show the same positions slow: "
                      f"{len(set(slow))} page offsets, the band between 3344 and 4080; every other "
-                     "position is within 0.5% of the fastest.")
+                     f"position is within {quiet_pct}% of the fastest.")
     f.write(y)
 
 
@@ -236,7 +238,10 @@ def fig_counters():
         f.text(M + 100, y + 38, short(fast[e]), size=15, mono=True, anchor="end")
         f.text(M + 150, y + 38, "slow", size=14, fill=GREY)
         f.text(M + 250, y + 38, short(slow[e]), size=15, mono=True, anchor="end")
-        txt = f"{ratio:,.0f}×".replace(",", " ") if ratio >= 100 else f"{ratio:.2f}×"
+        if ratio >= 1000:      # a count of a few thousand has two significant digits, not five
+            txt = "about " + f"{float(f'{ratio:.2g}'):,.0f}×".replace(",", " ")
+        else:
+            txt = f"{ratio:.2f}×"
         f.text(M + IW, y + 38, txt, size=17, mono=True, weight=700, fill=ORANGE_T if moved else GREY,
                anchor="end")
         y += 62
@@ -250,10 +255,10 @@ def fig_counters():
 
 def fig_boundary():
     f = Fig("page-boundary", "Why a position can matter",
-            "A diagram, zoomed on a page's end: the same 768-byte array, 24 slots of 32 bytes, in two positions.",
-            "A 4 KiB page ends at byte 4096. An array of 24 slots of 32 bytes that starts at page "
-            "offset 3296 ends inside the page. One that starts at 3856 has slots in the next page, "
-            "and the slot from 4080 to 4111 crosses the boundary itself.")
+            "A diagram, zoomed on a page's end: the same array of 24 slots of 32 bytes, 8 bytes in, at two positions.",
+            "A 4 KiB page ends at byte 4096. An array whose 24 slots of 32 bytes start 8 bytes into it, "
+            "at page offset 3296, ends inside the page. One at page offset 3856 has slots in the next "
+            "page, and the slot from byte 4088 to 4119 crosses the boundary itself.")
     y = f.header()
     lo, hi = 3200, 4700
     x0, x1 = M + 4, M + IW - 4
@@ -268,7 +273,7 @@ def fig_boundary():
         f.rect(x0, yy, x1 - x0, 40, "#ffffff", "#c9c9c9", rx=4, sw=1.5)
         crossing = None
         for j in range(24):
-            a = start + j * 32
+            a = start + 8 + j * 32      # the slots start 8 bytes into the array (-DOFF=8)
             if a < 4096 < a + 32:
                 crossing = (a, j)
             fill = ORANGE_S if a < 4096 < a + 32 else (BLUE_F if a + 32 <= 4096 else "#cfd9ee")
@@ -278,10 +283,10 @@ def fig_boundary():
         return crossing
 
     yy = top + 44
-    band("starts at 3296: inside the page", 3296, yy)
+    band("array at 3296: inside the page", 3296, yy)
     yy += 78
-    crossing = band("starts at 3856: into the next page", 3856, yy)
-    assert crossing == (4080, 7), crossing
+    crossing = band("array at 3856: into the next page", 3856, yy)
+    assert crossing == (4088, 7), crossing
     for by in (top + 44, yy):
         f.add(f'<line x1="{edge:.1f}" y1="{by - 2:.1f}" x2="{edge:.1f}" y2="{by + 42:.1f}" stroke="{INK}" '
               f'stroke-width="2" stroke-dasharray="5 4"/>')
@@ -290,14 +295,17 @@ def fig_boundary():
     f.add(f'<line x1="{edge:.1f}" y1="{yy + 42:.1f}" x2="{edge:.1f}" y2="{yy + 58:.1f}" stroke="{INK}" '
           f'stroke-width="2" stroke-dasharray="5 4"/>')
     f.text(edge, yy + 72, "byte 4096: the page's end", size=15, weight=700, anchor="middle")
-    f.text(edge, yy + 92, "the orange slot, bytes 4080 to 4111, has a half in each page", size=14,
-           fill=ORANGE_T, weight=700, anchor="middle")
-    y = yy + 112
-    y = f.caption(y, "Scale: 1,500 bytes across. The first array ends at byte 4063, the second at 4623. Each square is one 32-byte vector slot; the orange one is a "
-                     "single vector access whose bytes lie in two pages, and in two 64-byte cache lines. "
+    f.text(edge, yy + 92, "the orange slot, bytes 4088 to 4119,", size=14, fill=ORANGE_T, weight=700,
+           anchor="middle")
+    f.text(edge, yy + 110, "has 8 bytes in one page and 24 in the next", size=14, fill=ORANGE_T, weight=700,
+           anchor="middle")
+    y = yy + 130
+    y = f.caption(y, "Scale: 1,500 bytes across; the slots start 8 bytes into the array, as in the counters' "
+                     "run (frame-position.c compiled with -DOFF=8). Each square is one 32-byte vector slot; "
+                     "the orange one is a single vector access whose bytes lie in two pages, and in two "
+                     "64-byte cache lines. The variant with 16-aligned slots shows the same slow positions. "
                      "AMD's Zen 5 optimization guide says that operations misaligned across a 4 Kbyte "
-                     "boundary 'will in some cases incur additional significant penalties' "
-                     "(section 2.6.2).")
+                     "boundary 'will in some cases incur additional significant penalties' (section 2.6.2).")
     f.write(y)
 
 

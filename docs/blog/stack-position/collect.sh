@@ -18,8 +18,15 @@ mkdir -p "$out"
 tmp=$(mktemp -d)
 gcc -O2 -mavx2 -DMODE=1 -DOFF=8 -o "$tmp/off8" "$here/frame-position.c"
 gcc -O2 -mavx2 -DMODE=1 -DOFF=0 -o "$tmp/off0" "$here/frame-position.c"
+commit=$(git -C "$here" rev-parse HEAD 2>/dev/null || echo "unknown (not a git checkout)")
+sha=$(sha256sum "$here/frame-position.c" | cut -d' ' -f1)
+flags=$(grep -m1 '^flags' /proc/cpuinfo | tr ' ' '\n' | grep -E '^(avx2|avx512f|avx512dq|fma)$' | sort | tr '\n' ' ')
 header() {
   echo "# $1"
+  echo "# Laptop data of the post's author, from one core, to show the effect without a JVM: a diagnostic, not a"
+  echo "# headline, and no figure here is a performance claim about vfdlibm."
+  echo "# repository commit $commit; frame-position.c sha256 $sha"
+  echo "# built with: gcc -O2 -mavx2 -DMODE=1 -DOFF=<the offset named below> frame-position.c; cpu flags of interest: ${flags}"
   echo "# collected by collect.sh on $(date -u +%F' '%H:%MZ), pinned to cpu $cpu"
   echo "# machine: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ //'), microcode $(grep -m1 microcode /proc/cpuinfo | cut -d: -f2- | sed 's/^ //')"
   echo "# kernel: $(uname -r), governor $(cat /sys/devices/system/cpu/cpu$cpu/cpufreq/scaling_governor 2>/dev/null || echo unknown), $(gcc --version | head -1)"
@@ -39,10 +46,17 @@ f=$out/frame-position-counters.txt
     for band in "3856 3870" "1200 1300"; do
       set -- $band
       echo "## launch $launch, array at page offset in [$1, $2]"
+      ok=0
       for try in 1 2 3 4 5 6; do
+        # the position is found inside the process, and ASLR can leave none in the band: retry
         if perf stat -x, -o "$tmp/perf.out" -e cycles,ls_misal_loads.ma4k,ls_misal_loads.ma64,ls_bad_status2.stli_other,ls_stlf \
-            taskset -c "$cpu" "$tmp/off8" --want "$1" "$2" --iters 100 --reps 30000 > "$tmp/run.out" 2>/dev/null; then break; fi
+            taskset -c "$cpu" "$tmp/off8" --want "$1" "$2" --iters 100 --reps 30000 > "$tmp/run.out" 2>/dev/null; then ok=1; break; fi
       done
+      if [ "$ok" != 1 ]; then
+        echo "collect.sh: perf stat failed 6 times for the band [$1, $2] (is kernel.perf_event_paranoid at 1 or less?)" >&2
+        rm -f "$f"
+        exit 1
+      fi
       cat "$tmp/run.out"
       awk -F, 'NF>3 {printf "%-30s %s\n", $3, $1}' "$tmp/perf.out"
     done

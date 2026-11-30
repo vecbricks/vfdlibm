@@ -2,10 +2,10 @@
 
 <!-- DRAFT for the owner to edit, written by Claude Code (Opus 5.5) from the committed files named in
      "How I checked" and from the discussion on vfdlibm issue 202. Notes to the editor are HTML
-     comments like this one; page.py drops them. Items marked "editor:" need a decision or a check
-     before publishing. Published on vecbricks.github.io as a page built by ../page.py (its
-     docstring has the command); this file is the prose, and img/*.svg, from figures.py here, are
-     the figures. -->
+     comments like this one; page.py drops them. Notes marked "owner:" must be resolved before
+     publishing: page.py refuses to build while one stands. Notes marked "editor:" record what was
+     checked. Published on vecbricks.github.io as a page built by ../page.py (its docstring has
+     the command); this file is the prose, and img/*.svg, from figures.py here, are the figures. -->
 
 <div class="summary" markdown="1" style="border: 1px solid #d6d6d6; border-radius: 12px; padding: 4px 16px; margin-bottom: 1.5em;">
 
@@ -70,24 +70,25 @@ speeds.
 What did change was where the compiled method's stack frame sat. I called the same compiled kernel
 from deeper and deeper stack frames (a recursive helper kept in the interpreter, one frame per
 step, so that each step moves the stack by a fixed amount) and timed it at each depth. The time was
-not smooth. Narrow bands of depths were about twice as slow, and the bands came back about every
-4,096 bytes of stack, a page. The pattern was the same in three different JVM builds, shifted by a
-constant. Ubuntu's and Zulu's JDK 25.0.5.1 (Zulu's is what the project's hosted benchmarks run on) were
-slow at the depth the benchmark happens to run at; JDK 27 and the builds I made from source were fast
-there, though their sweeps showed bands too.
+not smooth. Narrow bands of depths were much slower, and the bands came back at a regular distance
+of stack, about a page. The pattern was the same in three different JVM builds, shifted by a
+constant. Which builds were slow at the depth the benchmark happens to run at, and by how much, is
+in the comments of [vfdlibm issue 202](https://github.com/vecbricks/vfdlibm/issues/202); I did
+not keep those sweeps as committed results, so this post quotes none of their numbers. The hosted
+benchmarks run on Zulu's JDK 25.0.5.1, and the slowdown they show is in the committed files
+above.
 
 <!-- editor: these sweeps were laptop measurements of 28 and 29 November 2026, discussed with the
      logs on vfdlibm issue 202. Their raw output was not kept as a committed file, so this post
-     draws no figure from them. "About twice" and "about every 4,096 bytes" are checked against
-     the issue's comments (the atan2 kernel about 2.0, a 4 KB period of stack), as is the page
-     offset 0xff0 of the hot slot; the 128-bit and 512-bit sweeps are not mentioned. -->
+     draws no figure from them and quotes no number from them (a reviewer pointed out that the
+     project's rule is that a performance claim traces to a committed file). -->
 
 I have to be careful here, because the next fact is a strange one. When I went back to repeat the
 sweep for this post, on the same laptop, the same JDK, the same kernel and the same boot, the bands
 were gone. I tried more passes, other cores, a busy machine. I do not know why. The slowdown is
 still there where it matters: on a fresh draw of the same hosted EPYC 7763 the old arm still ran
-at 0.96 of the scalar loop's speed (the base rows of `tanh-pair-epyc7763-2026-11-30.txt`: 18,339
-ns for the vector arm against 17,529 for the loop). Only my ability to *show* it on the laptop went away.
+at 0.96 of the scalar loop's speed (the base rows of `tanh-pair-epyc7763-2026-11-30.txt`, by median: 18,380 ns for the vector arm
+against 17,632 for the loop). Only my ability to *show* it on the laptop went away.
 
 ## Taking the JVM out
 
@@ -97,23 +98,21 @@ its own stack frame and reloads them, each reload feeding the next store. A driv
 frame down in 16-byte steps and times the function at 512 positions, all positions in turn, seven
 passes, keeping the minimum of each.
 
-[![Time against the page offset of the array for one C kernel, 512 positions: every position is within 1% of the fastest unless the 768-byte array reaches past the end of its 4 KiB page, which makes the kernel up to 16% slower.](img/frame-sweep.svg)](img/frame-sweep.svg)
+[![Time against the page offset of the array for one C kernel, 512 positions: every position is within 1.2% of the fastest unless the 768-byte array reaches past the end of its 4 KiB page, which makes the kernel up to 17% slower.](img/frame-sweep.svg)](img/frame-sweep.svg)
 
 Most positions run at the same speed. But when the 768-byte array starts late enough in a page
-that it reaches into the next one (page offsets from 3,344 up), the function is slower, by up to
-16%. That held in two launches of each of two variants of the program.
+that it reaches into the next one (page offsets from 3,344 up), the function is slower, by up to 17%. That held in two launches of each of two variants of the program.
 
 The CPU can tell me why, because it counts. The same kernel at a fast and at a slow position:
 
-[![Counters at a fast and a slow position: 15% more cycles at the slow position, 54,401 times as many loads that cross a 4 KiB page, 1.4 times as many that cross a cache line, and no change in store-to-load forwarding.](img/counters.svg)](img/counters.svg)
+[![Counters at a fast and a slow position: 15% more cycles at the slow position, about 41,000 times as many loads that cross a 4 KiB page, 1.4 times as many that cross a cache line, and no change in store-to-load forwarding.](img/counters.svg)](img/counters.svg)
 
-The slow position makes 173.6 million loads that cross a page boundary where the fast one makes
-3,200. Store-to-load forwarding, the other mechanism I suspected, did not move at all. A 32-byte
-vector load that starts 16 bytes before the end of a page has bytes in two pages and in two cache
-lines, and AMD's Zen 5 optimization guide says that operations misaligned across a 4 Kbyte
+The slow position makes 173.7 million loads that cross a page boundary where the fast one makes
+about 4,300. Store-to-load forwarding, the other mechanism I suspected, did not move at all. A 32-byte vector load that starts 8 bytes before the end of a page (as the slow position's
+slot does here) has bytes in two pages and in two cache lines, and AMD's Zen 5 optimization guide says that operations misaligned across a 4 Kbyte
 boundary "will in some cases incur additional significant penalties":
 
-[![A diagram of a page's end: two copies of the same array of 24 slots of 32 bytes, one ending inside the page and one reaching into the next page, with one slot, bytes 4080 to 4111, crossing the boundary.](img/page-boundary.svg)](img/page-boundary.svg)
+[![A diagram of a page's end: two copies of the same array of 24 slots of 32 bytes, one ending inside the page and one reaching into the next page, with one slot, bytes 4088 to 4119, crossing the boundary.](img/page-boundary.svg)](img/page-boundary.svg)
 
 That is a plausible reason for the JVM's behaviour too. A compiled kernel with many live vectors
 saves some of them in its stack frame, and which slot lands across a page depends on where the
@@ -121,13 +120,14 @@ frame sits. A change in how C2 aligns those slots
 ([JDK-8370473](https://bugs.openjdk.org/browse/JDK-8370473), fixed in JDK 26) is public and may be
 related.
 
-<!-- editor: I could not open the JDK-8370473 page myself (it answered 403); its fix version, JDK
+<!-- owner: I could not open the JDK-8370473 page myself (it answered 403); its fix version, JDK
      26, and that it is not in the JDK 25 updates, are from a note you pasted. Please check them
      there before publishing. -->
 
 But "plausible" is all it is, and I want to say what the C kernel does *not* show:
 
-- It reaches 16%, not the roughly 2× the JIT-compiled kernels showed.
+- It reaches 17%, well short of the slowdown the JIT-compiled kernels showed (issue 202 has those
+  numbers).
 - I could not put the same counters on a slow JIT-compiled run, because the laptop no longer
   produces one. So I have not shown that this is the JVM's mechanism.
 - I do not know why Ubuntu's and Zulu's builds are slow at the benchmark's depth and others are not.
@@ -182,8 +182,7 @@ the ten points: the result no longer depends on what a CPU does with a NaN's pay
 ## What I would do
 
 - **Benchmark what your caller calls.** vfdlibm's benchmark for `atan2` times the package's
-  internal arms, not the public method one call frame above them, and on my laptop, in one diagnostic run, the two differed
-  by a factor of two. Whether they differ on the hosts is an open question
+  internal arms, not the public method one call frame above them, so I do not know whether the public method is as fast as they are. Whether they differ on the hosts is an open question
   ([issue 205](https://github.com/vecbricks/vfdlibm/issues/205)).
 - **Pin the core, and pass-interleave.** On a machine with different kinds of cores a benchmark
   moves with the core it lands on. Time every case once per pass and keep the minimum over passes,
@@ -213,6 +212,9 @@ and in the repository's `bench/results/`, with each file's provenance at its top
   `tanh-pair-epyc7763-2026-11-29.txt`: the merged code, and the first form, each against the code
   before it (the fix and price figures).
 - `dev/stack-windows/StackWindows.java`: the sweep tool, with a self-test.
+- `TanhTest.strictMathQuietsEveryNaN` and `PROOFS.md`, lemma L24 (c): the check that
+  `StrictMath.tanh` of a NaN is the NaN with its quiet bit set, over every NaN pattern and 20,000
+  random payloads, and the lemma that says what is proven and what is only observed.
 - vfdlibm [issue 202](https://github.com/vecbricks/vfdlibm/issues/202): the investigation,
   including the JVM sweeps I do not reproduce here.
 
@@ -225,7 +227,7 @@ The AMD quotations are from the Zen 5 Software Optimization Guide (AMD publicati
 source was read for the C2 claims beyond the public bug record; the project's `tanh` was written
 from Sun's fdlibm 5.3 C source.
 
-<!-- editor: credit and any coordination with Varka are yours to decide: Varka's experience with
+<!-- owner: credit and any coordination with Varka are yours to decide: Varka's experience with
      the JIT and its sweep of this effect on the hosted EPYC 7763 (vfdlibm issue 202) belong in a
      sentence here if you want them. Pending at the time of writing: whether the public atan2 is
      slower than its internal arm on the EPYC 7763 (issue 205), and the other hosts' 0.3.2 files;
