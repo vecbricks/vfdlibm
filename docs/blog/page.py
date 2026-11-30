@@ -41,6 +41,14 @@ The second post, "Even StrictMath is not frozen", is built the same way from its
       --out <vecbricks.github.io>/even-strictmath-is-not-frozen \\
       --og-image https://vecbricks.github.io/even-strictmath-is-not-frozen/card.png \\
       --card --card-figure pow-errors
+
+The third post, "The same machine code, two speeds", is built from its own directory; it refuses to
+build while a note for the owner (`<!-- owner: ... -->`) stands:
+
+    python3 page.py --source stack-position/2026-11-same-machine-code-two-speeds.md \\
+      --out <vecbricks.github.io>/same-machine-code-two-speeds \\
+      --og-image https://vecbricks.github.io/same-machine-code-two-speeds/card.png \\
+      --card --card-figure frame-sweep
 """
 
 import argparse
