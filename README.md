@@ -33,7 +33,7 @@ files:
 | `asin` | 2.31x / 2.08x | not measured | not measured | 2.07x / 1.52x | not measured |
 | `atan` | 3.48x / 2.30x | not measured | not measured | 1.77x / 1.51x | not measured |
 | `acos` | 2.21x / 1.90x | not measured | not measured | 1.99x / 1.36x | not measured |
-| `atan2` | 2.72x / 2.08x | not measured | not measured | 1.72x / 1.55x | not measured |
+| `atan2` | 2.72x / 2.08x | not measured | not measured | 1.72x / 1.55x | older code |
 | `hypot` | 2.04x / 1.27x | 1.93x / re-run needed | 2.55x / 2.10x | 1.33x / 1.38x | 0.70x / 0.80x |
 | `pow` | 11.79x / 7.43x | not measured | not measured | 4.88x / 4.28x | not measured |
 

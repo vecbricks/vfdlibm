@@ -1798,7 +1798,14 @@ mnemonic); the other operations count the same at both widths.
   quoted. The Xeon has timed both arms in three runs and the EPYC in a run and two re-runs
   (`bench/results/atan2-xeon8573c-2026-11-22.txt` and `atan2-epyc7763-2026-11-22.txt`), and neither
   file gives them a direction (the EPYC's third run reads blended over guarded at 1.27 at the
-  preferred species on common data). atan2 has no finish arm (both arms compute the special lanes
+  preferred species on common data).
+  The public entry `VFdlibm.atan2` has rows of its own since issue 205 (`public256`,
+  `publicPreferred` and `publicMax`): on the EPYC 7763 (a run and its re-run,
+  `bench/results/atan2-epyc7763-2026-11-30.txt`) it reads within 3.4% of the guarded arm it runs,
+  in both directions, and on the Arm host (`atan2-neoversen2-2026-11-30.txt`, a run and its
+  re-run) within about 1%, so the call frame above `Atan2.atan2` costs nothing a benchmark can
+  separate from noise on either.
+  atan2 has no finish arm (both arms compute the special lanes
   in the vector; blended runs their blends in every vector, guarded behind a test), so rule 1 of
   issue #30 does not pick between them ([the issue's corrected
   comment](https://github.com/vecbricks/vfdlibm/issues/30#issuecomment-7085437272)). So guarded

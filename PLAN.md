@@ -239,7 +239,10 @@ and every lane in the vector, the infinities and NaNs blended in (PROOFS.md, L24
   the present one; `tanh-neoversen2-2026-11-30.txt`, `tanh-epyc9v45-2026-11-30.txt`,
   `tanh-epyc7763-2026-11-30.txt`, `tanh-xeon6973p-2026-11-30.txt` and
   `tanh-xeon8573c-2026-11-30.txt` time the present arm,
-  `Atan2Benchmark` two for `atan2` (the blended and the guarded arm, over two arrays) and `HypotBenchmark` one for `hypot`
+  `Atan2Benchmark` three for `atan2` (the blended and the guarded arm and the public entry
+  `VFdlibm.atan2`, over two arrays; `atan2-epyc7763-2026-11-30.txt` and
+  `atan2-neoversen2-2026-11-30.txt` read the public entry within 3.4% of the guarded arm it runs,
+  in both directions) and `HypotBenchmark` one for `hypot`
   (over two arrays; its rows are `blended*` now, and the files below name the older code's
   `finish*` rows; `hypot-epyc7763-2026-11-23.txt` reads it before
   #174 ordered its arguments, a run and its re-run: no direction against the scalar loop at the
