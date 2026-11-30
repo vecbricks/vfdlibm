@@ -7,9 +7,9 @@ bit-identical to `java.lang.StrictMath`, but for a two-NaN lane of `atan2`, `hyp
 released as `io.github.vecbricks:vfdlibm`: `exp`, `expm1`, `log`, `log1p` and `log10` since 0.1.0,
 `sinh`, `cosh`, `asin`, `atan`, `acos` and `atan2` since 0.2.0, and `hypot` and `pow` since 0.3.0;
 0.3.1 computes all of `hypot`'s lanes in the vector, where `pow` has its common path in the vector
-and its other lanes finished per lane. On `main`, unreleased: `tanh`, the first of the plan's later
-set, which matches `StrictMath.tanh` (and not `Math.tanh`, a HotSpot stub on x86). Functions are
-added one at a time, as
+and its other lanes finished per lane. Since 0.3.2: `tanh`, the first of the plan's later set,
+which matches `StrictMath.tanh` (and not `Math.tanh`, a HotSpot stub on x86) in every lane, the
+infinities and NaNs included, computed in the vector. Functions are added one at a time, as
 [Varka](https://github.com/vecbricks/varka) needs them. A minor version may break the API and a
 patch may not; adding a function is a patch. Bit identity with `StrictMath` is the contract, and no
 version changes it (`CHANGELOG.md`); the one lane it excepts is a lane of two NaNs with different
@@ -18,17 +18,18 @@ bits in `atan2`, `hypot` or `pow`.
 **Speedup over `StrictMath`** of the latest release, per host, from the committed results
 files:
 
-<!-- speedup-table: v0.3.1 -->
+<!-- speedup-table: v0.3.2 -->
 
 | Function | xeon8573c (AVX-512): common / mixed | xeon6973p (AVX-512): common / mixed | epyc9v45 (AVX-512): common / mixed | epyc7763 (AVX2): common / mixed | neoversen2 (Arm): common / mixed |
 |---|---|---|---|---|---|
-| `exp` | 6.67x / 3.46x | 6.22x / 3.46x | 7.96x / 4.30x | 4.49x / 2.62x | newer code |
+| `exp` | older code | older code | 8.02x / 4.14x | 4.34x / 2.61x | 2.61x / 1.88x |
 | `expm1` | 4.03x / 3.03x | not measured | not measured | 1.90x / 1.74x | not measured |
 | `log` | 4.12x / 2.38x | not measured | not measured | 2.44x / 1.97x | not measured |
 | `log10` | 4.41x / 2.76x | not measured | not measured | 2.30x / 1.86x | not measured |
 | `log1p` | 3.39x / 2.81x | not measured | not measured | 1.95x / 1.56x | not measured |
 | `sinh` | 3.53x / 2.74x | not measured | not measured | 2.12x / 1.68x | not measured |
 | `cosh` | 3.49x / 1.84x | not measured | not measured | 2.20x / 1.71x | not measured |
+| `tanh` | not measured | not measured | 3.08x / 2.09x | 1.48x / 1.27x | 1.09x / 1.02x |
 | `asin` | 2.31x / 2.08x | not measured | not measured | 2.07x / 1.52x | not measured |
 | `atan` | 3.48x / 2.30x | not measured | not measured | 1.77x / 1.51x | not measured |
 | `acos` | 2.21x / 1.90x | not measured | not measured | 1.99x / 1.36x | not measured |
@@ -36,7 +37,7 @@ files:
 | `hypot` | 2.04x / 1.27x | 1.93x / re-run needed | 2.55x / 2.10x | 1.33x / 1.38x | 0.70x / 0.80x |
 | `pow` | 11.79x / 7.43x | not measured | not measured | 4.88x / 4.28x | not measured |
 
-For vfdlibm 0.3.1 (tag v0.3.1). Each figure is `StrictMath` called once per lane (the
+For vfdlibm 0.3.2 (tag v0.3.2). Each figure is `StrictMath` called once per lane (the
 `scalarStrictMath` row) over the function's default arm at the host's preferred species (its
 `<arm>Preferred` row), by minimum ns/op within one run; where a file holds several runs, the lowest
 of their ratios is shown; from one run, a ratio under 1.4x is marked, and one under 1.3x says
@@ -167,8 +168,8 @@ mvn -q clean compile org.apache.maven.plugins:maven-dependency-plugin:3.7.0:buil
 java --module-path "target/classes:$(cat cp.txt)" -m example/example.Main
 ```
 
-Each function takes a vector of any species of 128 bits or more. Released in 0.3.1: `exp`,
-`expm1`, `log`, `log10`, `log1p`, `sinh`, `cosh`, `asin`, `atan` and `acos`, and the three that take
+Each function takes a vector of any species of 128 bits or more. Released in 0.3.2: `exp`, `expm1`,
+`log`, `log10`, `log1p`, `sinh`, `cosh`, `tanh`, `asin`, `atan` and `acos`, and the three that take
 two vectors, `atan2(y, x)`, `hypot(x, y)` and `pow(x, y)`. The system property `vfdlibm.fault`
 plants a fault, for this project's tests only, and works in the shipped jar too: never set it,
 including through `JAVA_TOOL_OPTIONS`; a JVM that has it set prints a warning to `System.err` once.
