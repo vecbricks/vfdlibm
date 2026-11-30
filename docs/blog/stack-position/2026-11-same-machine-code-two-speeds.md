@@ -125,9 +125,14 @@ That is a candidate for the JVM's behaviour too, with the caveat that I showed i
 core. A compiled kernel with many live vectors
 saves some of them in its stack frame, and which slot lands across a page depends on where the
 frame sits. A change in how C2 aligns those slots
-([JDK-8370473](https://bugs.openjdk.org/browse/JDK-8370473)) is public and may be related.
+([JDK-8370473](https://bugs.openjdk.org/browse/JDK-8370473), integrated in December 2025 and so in
+JDK 26) is public and may be related. I found no backport of it to a JDK 25 update.
 
-<!-- owner: I could not open the JDK-8370473 page myself (it answered 403); its fix version, JDK 26, and that it is not in the JDK 25 updates, are from a note you pasted, so the prose names only the bug. Please check the version there and, if you want it in the text, add "fixed in JDK 26" next to the link, then delete this note. -->
+<!-- editor: JDK-8370473's fix version is checked against the public GitHub record, since the bug
+     tracker blocked me (HTTP 403): openjdk/jdk#27969 was integrated on 2025-12-03 as commit
+     804ce0a2394cb3f837441976e5ef6eb4b9cab257, which is contained in the tag jdk-26-ga and not in
+     jdk-25-ga, and no pull request that backports it exists in the update repositories (searched
+     on 2026-11-30). -->
 
 But "plausible" is all it is, and I want to say what the C kernel does *not* show:
 
@@ -239,13 +244,16 @@ The AMD quotation is from the Zen 5 Software Optimization Guide (AMD publication
 diagnosis only: nothing from its source was copied into vfdlibm, whose `tanh` was written from Sun's
 fdlibm 5.3 C source.
 
+Varka, which uses vfdlibm, followed this investigation on issue 202: its questions there decided
+what I measured next, and it plans to sweep the effect on the hosted EPYC 7763. I have not seen
+its results.
+
 <!-- editor: the AMD quotation is checked against the PDF itself (Zen 5 Software Optimization
      Guide, publication 58455 Revision 1.00, August 2024, section 2.6.2 "L1 Data Cache", the note
      under its misalignment text); I fetched the PDF through the kernel bugzilla, which hosts
      AMD's guides. -->
 
-<!-- owner: credit and any coordination with Varka are yours to decide: Varka's experience with
-     the JIT and its sweep of this effect on the hosted EPYC 7763 (vfdlibm issue 202) belong in a
-     sentence here if you want them. Pending at the time of writing: whether the public atan2 is
-     slower than its internal arm on the EPYC 7763 (issue 205), and the other hosts' 0.3.2 files;
-     the post does not quote them. -->
+<!-- editor: the sentence about Varka above states only what issue 202 shows in public (its
+     questions there, and its planned sweep on the hosted EPYC 7763); the credit is the owner's to
+     edit. Pending at the time of writing, and not quoted: whether the public atan2 is slower than
+     its internal arm on the EPYC 7763 (issue 205), and the other hosts' 0.3.2 files. -->
