@@ -101,10 +101,12 @@ import jdk.incubator.vector.VectorMask;
  *   <li>Not measured: any port's speed at 512 bits against 256 on the EPYC 9V74 draws that have
  *       AVX-512 ({@code HARDWARE.md} has only a datapath reading for them, and lists {@code
  *       MaxVectorSize=64}), the speed on Arm of any port but {@code exp}, {@code hypot} and
- *       {@code tanh} (the {@code *-neoversen2-2026-11-29.txt} files), and allocation on an Arm host
- *       with vectors wider than 128 bits. The {@code tanh-<host>-2026-11-29.txt} files time the arm
- *       that finished its non-finite lanes per lane; the {@code tanh-pair-*} files compare it
- *       with the present one. What {@code tanh} allocates is read only by CI's allocation check.
+ *       {@code tanh} (the {@code *-neoversen2-2026-11-29.txt} and {@code
+ *       *-neoversen2-2026-11-30.txt} files), and allocation on an Arm host with vectors wider than
+ *       128 bits. The {@code tanh-<host>-2026-11-29.txt} files time the arm that finished its
+ *       non-finite lanes per lane; {@code tanh-neoversen2-2026-11-30.txt} times the present arm,
+ *       and the {@code tanh-pair-*} files compare the two. What {@code tanh} allocates is read
+ *       only by CI's allocation check.
  * </ul>
  *
  * <p>Each function is ported from fdlibm 5.3's C source, kept in {@code reference/fdlibm-5.3/};
