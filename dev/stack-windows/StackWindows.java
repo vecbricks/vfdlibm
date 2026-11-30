@@ -18,10 +18,10 @@ import jdk.incubator.vector.VectorSpecies;
  * Does the time of a compiled kernel depend on where its frame sits on the stack? It calls the
  * kernel, a {@link Runnable}, from stack depth 0, 1, 2, ... and reports the depths at which a call
  * took more than 1.25 times the median ({@code --threshold}); {@code -v} also prints the time at
- * every depth. With a kernel that spills 256-bit vectors, some positions of the frame have made
- * the call markedly slower on some JDK builds and CPUs (vfdlibm issue 202); a kernel that spills
- * nothing shows none. Depths up to about 1.2 times occur by chance on a shared machine, so run it
- * twice and keep the depths that are slow in both launches.
+ * every depth. Whether a kernel's speed depends on its frame's position, on which JDK builds and
+ * CPUs, is vfdlibm issue 202's question; a kernel that spills nothing is the control. A shared
+ * machine adds slow depths by chance, so run the sweep twice and keep the depths that are slow in
+ * both launches.
  *
  * <p>No library but the JDK is used. Run it from a core of one type ({@code taskset} on a machine
  * with several), with the helper that descends kept in the interpreter so that each depth moves
@@ -36,7 +36,8 @@ import jdk.incubator.vector.VectorSpecies;
  * <p>Options:
  *
  * <ul>
- *   <li>{@code --kernel}: {@code spill} (36 live vectors in each iteration), {@code control} (a
+ *   <li>{@code --kernel}: {@code spill} (36 constants and a chain of 36 values, so about 70
+ *       vectors live in each iteration), {@code control} (a
  *       multiply and an add per lane, no spill) or the name of a class with a public no-argument
  *       constructor that implements {@code Runnable} (on the class path; it is the kernel);
  *   <li>{@code --bits}: 128, 256 or 512, for the built-in kernels;
@@ -44,7 +45,8 @@ import jdk.incubator.vector.VectorSpecies;
  *   <li>{@code --reps}: calls per measurement; {@code --passes}: how many times each depth is
  *       timed, in separate passes over all depths;
  *   <li>{@code --threshold}: the ratio to the median (default 1.25);
- *   <li>{@code -v}: print every depth;
+ *   <li>{@code -v}: print every depth; {@code --self-test}: check the band logic on synthetic
+ *       sweeps and exit;
  *   <li>{@code --phases}: for {@code perf stat -I 250} on one core, time the slowest depth and
  *       the depth nearest the median for three seconds each, twice, with a quiet second between,
  *       so that counter intervals tell the phases apart.
@@ -57,7 +59,11 @@ import jdk.incubator.vector.VectorSpecies;
  * tool does not check that a kernel is vector code that spills and does not box: read its code
  * (hsdis, {@code SKILLS.md}, "The assembly check") or its allocation ({@code -prof gc}) before
  * reading a flat sweep. The median is the baseline, so a kernel slow at more than half of the
- * depths reads as flat: the output also gives the minimum and the maximum.
+ * depths reads as flat: the output also gives the minimum and the maximum. Each depth moves the
+ * stack by the size of one interpreter frame of {@code descend}, which a JDK build fixes (a
+ * multiple of 16 bytes), so the sweep samples only the stack offsets that step reaches, modulo a
+ * line or a page; a window between them is not seen, and another JDK build or {@code -Xss} does not
+ * change that step.
  */
 public final class StackWindows {
   private static final int N = 1024;
@@ -86,12 +92,12 @@ public final class StackWindows {
   }
 
   /**
-   * A kernel with 36 vectors live within each iteration of its loop: a chain of 36 dependent
-   * products, all of which are used again by the final combination, so that more vectors are live
-   * than the 16 vector registers of AVX2 or the 32 of AVX-512 hold and C2 spills some to the stack
-   * at every width. It carries no vector from one iteration to the next (C2 boxes those when
-   * there are many) and uses no mask (which would box at 128 bits on x86). That it spills and
-   * does not box is not checked here.
+   * A kernel with about 70 vectors live within each iteration of its loop (36 constants and a
+   * chain of 36 dependent products, all of which are used again by the final combination), so that
+   * more vectors are live than the 16 vector registers of AVX2 or the 32 of AVX-512 hold and C2
+   * spills some to the stack at every width. It carries no vector from one iteration to the next
+   * (C2 boxes those when there are many) and uses no mask (which would box at 128 bits on x86).
+   * That it spills and does not box is not checked here.
    */
   public static final class Spill implements Runnable {
     private final VectorSpecies<Double> s;
@@ -237,6 +243,62 @@ public final class StackWindows {
     return r + (a + b == Long.MIN_VALUE ? 1 : 0);
   }
 
+  /** The bands of depths slower than {@code threshold} times the median, as [first, last]. */
+  static List<int[]> bands(double[] ns, double threshold) {
+    double[] sorted = ns.clone();
+    java.util.Arrays.sort(sorted);
+    double median = sorted[sorted.length / 2];
+    List<int[]> bands = new ArrayList<>();
+    for (int d = 0; d < ns.length; d++) {
+      if (ns[d] > threshold * median) {
+        if (!bands.isEmpty() && d - bands.get(bands.size() - 1)[1] <= 1) {
+          bands.get(bands.size() - 1)[1] = d;
+        } else {
+          bands.add(new int[] {d, d});
+        }
+      }
+    }
+    return bands;
+  }
+
+  private static void check(boolean ok, String what) {
+    if (!ok) {
+      throw new AssertionError("self-test failed: " + what);
+    }
+    System.out.println("ok: " + what);
+  }
+
+  /** The band logic on synthetic sweeps with known windows (the tool's own check). */
+  static void selfTest() {
+    double[] flat = new double[200];
+    java.util.Arrays.fill(flat, 100.0);
+    check(bands(flat, 1.25).isEmpty(), "a flat sweep has no band");
+    double[] two = flat.clone();
+    for (int d = 10; d <= 12; d++) {
+      two[d] = 200.0;
+    }
+    for (int d = 37; d <= 37; d++) {
+      two[d] = 200.0;
+    }
+    List<int[]> b = bands(two, 1.25);
+    check(b.size() == 2 && b.get(0)[0] == 10 && b.get(0)[1] == 12 && b.get(1)[0] == 37
+        && b.get(1)[1] == 37, "two windows, 10-12 and 37, are found");
+    double[] below = flat.clone();
+    below[50] = 120.0;
+    check(bands(below, 1.25).isEmpty(), "a depth 1.2 times the median is under the threshold");
+    double[] adjacent = flat.clone();
+    adjacent[5] = 200.0;
+    adjacent[7] = 200.0;
+    check(bands(adjacent, 1.25).size() == 2, "windows two depths apart stay two bands");
+    double[] mostlySlow = new double[200];
+    java.util.Arrays.fill(mostlySlow, 200.0);
+    for (int d = 0; d < 40; d++) {
+      mostlySlow[d] = 100.0;
+    }
+    check(bands(mostlySlow, 1.25).isEmpty(),
+        "a kernel slow at more than half of the depths reads as flat (the median is the baseline)");
+  }
+
   public static void main(String[] args) throws Exception {
     String name = "spill";
     int bits = 256;
@@ -246,6 +308,12 @@ public final class StackWindows {
     double threshold = 1.25;
     boolean verbose = false;
     boolean phases = false;
+    for (String a : args) {
+      if (a.equals("--self-test")) {
+        selfTest();
+        return;
+      }
+    }
     for (int i = 0; i < args.length; i++) {
       if (args[i].startsWith("--") && !args[i].equals("--phases") && i + 1 >= args.length) {
         throw new IllegalArgumentException("option " + args[i] + " needs a value");
@@ -261,6 +329,15 @@ public final class StackWindows {
         case "--phases" -> phases = true;
         default -> throw new IllegalArgumentException("unknown option " + args[i]);
       }
+    }
+    if (passes < 1 || depths < 0 || reps < 1 || (bits != 128 && bits != 256 && bits != 512)) {
+      throw new IllegalArgumentException("need --passes >= 1, --depths >= 0, --reps >= 1 and"
+          + " --bits 128, 256 or 512");
+    }
+    if (bits > VectorShape.preferredShape().vectorBitSize()) {
+      System.out.println("WARNING: --bits " + bits + " is wider than this host's preferred vector ("
+          + VectorShape.preferredShape().vectorBitSize() + " bits): the kernel may box or run in"
+          + " software, and a sweep of it says little.");
     }
     kernel = switch (name) {
       case "spill" -> new Spill(bits);
@@ -283,10 +360,11 @@ public final class StackWindows {
     for (int i = 0; i < 40000; i++) {
       kernel.run();
     }
-    // The timing loop is compiled before the sweep too, so that its frame is the same at every
-    // depth: at a lower tier the first depths would read slow and look like a band.
-    for (int i = 0; i < 300; i++) {
-      time(reps);
+    // The timing loop is compiled before the sweep too, by many short calls (past C2's invocation
+    // threshold, not by an on-stack replacement), so that its frame is the same at every depth: at
+    // a lower tier the first depths would be timed in another frame and could look like a band.
+    for (int i = 0; i < 20_000; i++) {
+      time(10);
     }
     // Every depth is timed once per pass and the passes run over all the depths in turn, so that a
     // burst of noise on the machine (a browser, a build) would have to hit the same depth in every
@@ -352,17 +430,10 @@ public final class StackWindows {
     double[] sorted = ns.clone();
     java.util.Arrays.sort(sorted);
     double median = sorted[sorted.length / 2];
-    List<int[]> bands = new ArrayList<>();
+    List<int[]> bands = bands(ns, threshold);
     int slow = 0;
-    for (int d = 0; d <= depths; d++) {
-      if (ns[d] > threshold * median) {
-        slow++;
-        if (!bands.isEmpty() && d - bands.get(bands.size() - 1)[1] <= 1) {
-          bands.get(bands.size() - 1)[1] = d;
-        } else {
-          bands.add(new int[] {d, d});
-        }
-      }
+    for (int[] band : bands) {
+      slow += band[1] - band[0] + 1;
     }
     System.out.printf("min %.0f, median %.0f, max %.0f ns per call; slow depths (more than %.2f"
         + " times the median): %d of %d%n", sorted[0], median, sorted[sorted.length - 1],
