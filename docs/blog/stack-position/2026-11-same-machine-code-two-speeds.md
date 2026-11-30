@@ -126,11 +126,11 @@ core. A compiled kernel with many live vectors
 saves some of them in its stack frame, and which slot lands across a page depends on where the
 frame sits. A change in how C2 aligns those slots
 ([JDK-8370473](https://bugs.openjdk.org/browse/JDK-8370473), fixed in JDK 26) is public and may be
-related. I found no backport of it in the upstream JDK 25 update repositories as of 30 November
-2026; a vendor's build, such as Zulu's or Ubuntu's, could differ.
+related. I found no pull request backporting it to the upstream JDK 25 updates as of 30 November 2026,
+and I did not check any vendor's build.
 
 <!-- editor: JDK-8370473's fix version is checked against the public GitHub record, since the bug
-     tracker blocked me (HTTP 403): openjdk/jdk#27969 was integrated on 2025-12-03 as commit
+     tracker blocked me (HTTP 403): openjdk/jdk#27969 (https://github.com/openjdk/jdk/pull/27969) was integrated on 2025-12-03 as commit
      804ce0a2394cb3f837441976e5ef6eb4b9cab257, which is contained in the tag jdk-26-ga and not in
      jdk-25-ga, and no pull request that backports it exists in the update repositories (searched
      on 2026-11-30). -->
@@ -245,15 +245,13 @@ The AMD quotation is from the Zen 5 Software Optimization Guide (AMD publication
 diagnosis only: nothing from its source was copied into vfdlibm, whose `tanh` was written from Sun's
 fdlibm 5.3 C source.
 
-
-
 <!-- editor: the AMD quotation is checked against the PDF itself (Zen 5 Software Optimization
      Guide, publication 58455 Revision 1.00, August 2024, section 2.6.2 "L1 Data Cache", the note
      under its misalignment text); I fetched the PDF through the kernel bugzilla, which hosts
      AMD's guides. -->
 
-<!-- editor: the post does not credit Varka: that is the owner's decision. A sentence the owner may
-     want, stating only what vfdlibm issue 202 shows in public: "Varka (vecbricks/varka), which
+<!-- editor: the post does not credit Varka: that is the owner's decision. A sentence the owner may want; check it against issue 202 before using it, since it
+     describes what Varka asked and planned: "Varka (vecbricks/varka), which
      uses vfdlibm, followed this investigation on issue 202: its questions there decided what I
      measured next, and it plans to sweep the effect on the hosted EPYC 7763." Pending at the
      time of writing, and not quoted in the post: whether the public atan2 is slower than its
