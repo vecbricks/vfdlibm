@@ -16,7 +16,7 @@ two NaNs with different bits in a function of two arguments (`AGENTS.md`, "Relea
 - `tanh`, ported from fdlibm's `s_tanh.c`, in the forms `tanh(x)` and `tanh(x, live)`: each lane
   equals `StrictMath.tanh` (not `Math.tanh`, which HotSpot may replace with a stub). Every lane is
   computed in the vector, through `expm1`'s common path below 22; the infinities and NaNs are
-  `one/x+one` and `one/x-one` blended in, with no per-lane call.
+  `+1`, `-1` and the quieted NaN blended in, with no per-lane call and no division.
 
 ## [0.3.1] - 2026-11-27
 

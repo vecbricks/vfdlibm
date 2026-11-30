@@ -284,10 +284,10 @@ public final class VFdlibm {
    * <p>This is {@code StrictMath.tanh}, which is fdlibm on every host. {@code Math.tanh} may be a
    * HotSpot stub instead, and is not guaranteed to give these bits.
    *
-   * <p>The lanes of an infinity are computed in the vector as {@code one/x+-one}, which is exact. A
-   * NaN lane is its input's bits with the quiet bit set, by integer operations, which is what
-   * {@code StrictMath.tanh} returns: a test observes that, and no vector unit's NaN is involved
-   * ({@code PROOFS.md}, L24 (c)).
+   * <p>The lanes of an infinity are {@code +1} or {@code -1} by blends, which is exactly what the
+   * C's {@code one/x+-one} gives. A NaN lane is its input's bits with the quiet bit set, by integer
+   * operations, which is what {@code StrictMath.tanh} returns: a test observes that, and no vector
+   * unit's NaN is involved ({@code PROOFS.md}, L24 (c)).
    *
    * @param x the arguments
    * @return the hyperbolic tangent of each lane of {@code x}

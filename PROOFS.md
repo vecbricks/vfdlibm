@@ -1408,17 +1408,21 @@ else its text is not the C's:
   the tiny lanes' `x*(one+x)` is blended over it, since
   the C returns them before line 81.
 - The lanes of `ix >= 0x7ff00000`, the infinities and the NaNs (lines 61-63), are blends in the
-  vector: `one/x+one` under `jx >= 0` and `one/x-one` under `jx < 0`, blended last over every other
-  lane's value, as the C returns on them first. Before this change on `main` they were finished per
+  vector, blended last over every other lane's value, as the C returns on them first: `+1` under
+  `jx >= 0` and `-1` under `jx < 0` for the infinities, where the C computes `one/x+one` and
+  `one/x-one`, and `x | quietBit` for the NaNs. Before this change on `main` they were finished per
   lane by `StrictMath.tanh`, as sinh finishes its own; the arm then read at the scalar loop's speed
   on common data on an AVX2 host (`bench/results/tanh-epyc7763-2026-11-29.txt`), the pair files
   read the speed moved with this change, and what makes the old arm slow there is open (issue 202).
-  Their infinities are exact (R4: `one/inf` is `0` of the sign of `x`, and `0+one`, `-0-one` are
-  `1` and `-1`). Their NaNs are not made by floating point: the port returns `x`'s bits with the
+  Their infinities are proven equal, with no division in the port: by R4, `one/inf` is `0` of the
+  sign of `x`, and `0+one`, `-0-one` are `1` and `-1`, so the C's value is `1` for `+inf` and `-1`
+  for `-inf`, which is the sign blend of the constants `1` and `-1` (`jx < 0` for an infinity is the
+  sign bit). Their NaNs are not made by floating point: the port returns `x`'s bits with the
   quiet bit set (`0x0008000000000000`), by integer operations (an `or` on the lane's long), so the
   payload and sign of the vector unit's NaN never matter, and what is proven is that the port
   equals `x | quietBit` on a NaN lane. That `StrictMath.tanh` returns that is **observed**, not
-  proven (the C's `one/x+one` of a NaN is the hardware's, which IEEE leaves open): it is
+  proven (the C's `one/x+one` of a NaN is the hardware's, which IEEE leaves open, and no vector divide or
+  add is done on the lane here): it is
   `TanhTest.strictMathQuietsEveryNaN`'s check, over the quiet and signalling NaNs of both signs
   with payloads, and `TanhTest.nonFiniteLanesAreStrictMathInEveryJitMode` checks the lanes in
   every JIT mode and at every width the host has.
@@ -1431,7 +1435,7 @@ does not apply to it; the only observation left is the oracle's (above).
 H2 (operands) holds for the two operand blends of L23, and every other operation is the C's in
 its order. H3 (totality) holds: IEEE operations on doubles, compares, int lane bit operations,
 reinterpretations and blends, no integer division and no indexed load, so the values a discarded
-lane takes (`expm1Core` of a tiny or a huge argument, a quotient of a non-finite lane) are values
+lane takes (`expm1Core` of a tiny or a huge argument) are values
 and nothing else. H4 (select) holds: each blend is a `blend`.
 
 Sinh's section has the same shape, one `expm1Core` and one division of two forms, and names no
@@ -1537,9 +1541,9 @@ and answers `StrictMath.exp` of that operand. (c) *Observed, not proven.* The no
 `x+x` (sinh, line 56), `x*x` (cosh, line 59) and `one/x+one` and `one/x-one` (tanh, lines 62 and
 63) computed in the vector return the bits `StrictMath` returns on the NaNs and the infinities,
 NaN payload and sign included.
-This is for Varka's form, and for (c) it is `vfdlibm`'s own `Tanh`'s as well, which computes its
-non-finite lanes as `one/x+one` and `one/x-one` blended in the vector (issue 162); `vfdlibm`'s own
-`Sinh` and `Cosh` finish those lanes per lane with `StrictMath` and compute none of (b) or (c).
+This is for Varka's form. `vfdlibm`'s own `Tanh` computes its non-finite lanes without these
+operations (issue 162): `+1` and `-1` for the infinities and `x | quietBit` for the NaNs, by
+blends (**L24 (c)**'s tanh paragraph); `vfdlibm`'s own `Sinh` and `Cosh` finish those lanes per lane with `StrictMath` and compute none of (b) or (c).
 
 **Hypotheses.** H1: `x` is any double. H2: the words are the C's: `ix = __HI(x)&0x7fffffff`, and
 `lx` the low word of `x` (`*(((*(unsigned*)&one)>>29) + (unsigned*)&x)` reads word 0 of `one` (its
@@ -1628,7 +1632,7 @@ vectors hold the eight patterns on its emitted kernels.
   must show `Tanh::tanh` compiled at the mode's tier and not thrown away before the checked pass.
   `TanhTest.nonFiniteLanes` checks the same inputs, unmasked and masked, at every width of the test
   JVM. **Planted faults.** `tanh.nonFiniteSignDropped` (`Tanh.NON_FINITE_SIGN_DROPPED`) gives a
-  negative infinity line 62's `one/x+one`, so `1` for `-1`, and `tanh.nonFiniteNanCanonical`
+  negative infinity line 62's value, so `1` for `-1`, and `tanh.nonFiniteNanCanonical`
   (`Tanh.NON_FINITE_NAN_CANONICAL`) returns the canonical NaN for a NaN lane, losing its payload
   and sign, so the NaN side is held too; `TanhTest.faultCatchers` requires the port to fail on the
   fault run's inputs with each planted, at every width.

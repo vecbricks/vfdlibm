@@ -1584,7 +1584,8 @@ mnemonic); the other operations count the same at both widths.
 - **Every lane in the vector, the non-finite ones as blends.** The saturated range from 22 up is a
   constant, `one - tiny`, and the sign, so it is blended rather than finished. The infinities and
   NaNs, the C's first branch (`one/x+-one`), were finished per lane by `StrictMath.tanh` at first,
-  and are `one/x+one` and `one/x-one` blended in the vector now, on L24 (c)'s observation (below).
+  and are blends now with no floating-point operation: `+1` and `-1` for the infinities (R4) and
+  the input's bits with the quiet bit set for the NaNs, on one observation about `StrictMath`.
   CI's `bench/alloc-check.py` holds
   `TanhBenchmark`'s rows; `tanh-epyc7763-2026-11-29.txt` and
   `tanh-epyc9v45-2026-11-29.txt` read them.

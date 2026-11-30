@@ -534,12 +534,12 @@ class TanhTest {
   }
 
   /**
-   * L24 (c)'s observed hinge in every JIT mode: lines 61-63 are blends whose NaN lanes are the
-   * vector {@code one/x} and its sum, and which NaN a division or a sum returns is fixed by
-   * neither IEEE 754 nor the JLS. So the vector port runs over {@link #nonFiniteInputs} in a JVM
-   * per mode, at every width the host has, against {@code StrictMath.tanh} by raw bits (a NaN's
-   * bits too, each lane having one NaN at most). A division or a sum that returned a canonical
-   * NaN, or dropped a NaN's sign or payload, fails it. In the compiled modes the child makes
+   * L24 (c)'s hinge in every JIT mode: lines 61-63 are blends whose NaN lanes are the input's bits
+   * with the quiet bit set, by integer operations, and whose infinities are the constants {@code
+   * +1} and {@code -1}. So the vector port runs over {@link #nonFiniteInputs} in a JVM per mode,
+   * at every width the host has, against {@code StrictMath.tanh} by raw bits (a NaN's bits too,
+   * each lane having one NaN at most). A canonical NaN, or a NaN that lost its sign or payload,
+   * fails it. In the compiled modes the child makes
    * 15,000 unchecked calls under {@code -Xbatch} first, and the compile log must show {@code
    * Tanh::tanh} compiled at the mode's tier and not thrown away before the checked pass;
    * interpreted, one checked pass. {@code HypotTest}'s children, as there: the parent's width
@@ -631,8 +631,8 @@ class TanhTest {
    * over {@link #faultRunInputs()} at every width the host has. The split moved to 2 shows in
    * the lanes of {@code [1, 2)}; the tiny word moved to {@code 2^-28} in the lanes of {@code
    * [2^-53, 2^-28)}; the 22 moved to 16 in the lanes of {@code [16, 19.06)}; the numerator {@code
-   * two} one ulp up in some lanes of {@code [1, 19)}; line 63's {@code one/x-one} as line 62's
-   * {@code one/x+one} in every negative infinity; the canonical NaN for a NaN with a payload or a
+   * two} one ulp up in some lanes of {@code [1, 19)}; the sign dropped from the
+   * infinities' value in every negative infinity; the canonical NaN for a NaN with a payload or a
    * sign. Each was sized on 2^22 draws before it was wired
    * ({@link Tanh}).
    */
