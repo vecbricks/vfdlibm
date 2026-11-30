@@ -16,16 +16,16 @@ import jdk.incubator.vector.VectorSpecies;
 
 /**
  * Does the time of a compiled kernel depend on where its frame sits on the stack? It calls the
- * kernel, a {@link Runnable}, from stack depth 0, 1, 2, ... and prints the time per call at each
- * depth, then the depths at which the call took more than 1.25 times the median (--threshold). Depths up to
- * about 1.2 times occur by chance on a shared machine, so run it twice and keep the depths that
- * are slow in both launches. With a kernel
- * that spills 256-bit vectors, some positions of the frame make the call twice as slow on some
- * JDK builds and CPUs (vfdlibm issue 202); a kernel that spills nothing shows none.
+ * kernel, a {@link Runnable}, from stack depth 0, 1, 2, ... and reports the depths at which a call
+ * took more than 1.25 times the median ({@code --threshold}); {@code -v} also prints the time at
+ * every depth. With a kernel that spills 256-bit vectors, some positions of the frame have made
+ * the call markedly slower on some JDK builds and CPUs (vfdlibm issue 202); a kernel that spills
+ * nothing shows none. Depths up to about 1.2 times occur by chance on a shared machine, so run it
+ * twice and keep the depths that are slow in both launches.
  *
- * <p>No library but the JDK is used. Run it, from a core of one type (taskset on a machine with
- * several), with the helper that descends kept in the interpreter so that each depth moves the
- * stack by the same amount:
+ * <p>No library but the JDK is used. Run it from a core of one type ({@code taskset} on a machine
+ * with several), with the helper that descends kept in the interpreter so that each depth moves
+ * the stack by the same amount:
  *
  * <pre>
  *   java --add-modules jdk.incubator.vector -XX:UseAVX=2 -XX:MaxVectorSize=32 \
@@ -33,17 +33,31 @@ import jdk.incubator.vector.VectorSpecies;
  *     dev/stack-windows/StackWindows.java --kernel spill --bits 256 --depths 900
  * </pre>
  *
- * <p>Options: {@code --kernel} {@code spill} (36 live vectors in each iteration, so spills at every width),
- * {@code control} (a multiply-add per lane, no spill) or the name of a class with a public no-argument
- * constructor that implements {@code Runnable} (put it on the class path; it is the kernel);
- * {@code --bits} 128, 256 or 512 for the built-in kernels; {@code --depths} the deepest depth;
- * {@code --reps} calls per measurement; {@code --threshold} the ratio to the median (default 1.25); {@code --passes} how many times each depth is timed, in separate passes over all depths; {@code -v} prints every depth; {@code --phases} (for {@code perf stat -I 250} on one core) times
- * the slowest depth and a depth near the median for three seconds each, twice, with a quiet second
- * between, so that counter intervals tell the phases apart. The built-in {@code spill} kernel is
- * not a known exposed kernel: whether any kernel shows windows depends on the JDK build, the CPU
- * and the launch, and a sweep that finds none means nothing without a kernel known to be exposed
- * on that host (issue 202). The windows it finds are a
- * property of the JDK build, the CPU and the compiled frame, so read them for one of each.
+ * <p>Options:
+ *
+ * <ul>
+ *   <li>{@code --kernel}: {@code spill} (36 live vectors in each iteration), {@code control} (a
+ *       multiply and an add per lane, no spill) or the name of a class with a public no-argument
+ *       constructor that implements {@code Runnable} (on the class path; it is the kernel);
+ *   <li>{@code --bits}: 128, 256 or 512, for the built-in kernels;
+ *   <li>{@code --depths}: the deepest depth (the stack must hold it: raise {@code -Xss});
+ *   <li>{@code --reps}: calls per measurement; {@code --passes}: how many times each depth is
+ *       timed, in separate passes over all depths;
+ *   <li>{@code --threshold}: the ratio to the median (default 1.25);
+ *   <li>{@code -v}: print every depth;
+ *   <li>{@code --phases}: for {@code perf stat -I 250} on one core, time the slowest depth and
+ *       the depth nearest the median for three seconds each, twice, with a quiet second between,
+ *       so that counter intervals tell the phases apart.
+ * </ul>
+ *
+ * <p>The built-in {@code spill} kernel is not a known exposed kernel: whether any kernel shows
+ * windows depends on the JDK build, the CPU and the launch, so a sweep that finds none means
+ * nothing without a kernel known to be exposed on that host (issue 202). The windows it finds are
+ * a property of the JDK build, the CPU and the compiled frame, so read them for one of each. The
+ * tool does not check that a kernel is vector code that spills and does not box: read its code
+ * (hsdis, {@code SKILLS.md}, "The assembly check") or its allocation ({@code -prof gc}) before
+ * reading a flat sweep. The median is the baseline, so a kernel slow at more than half of the
+ * depths reads as flat: the output also gives the minimum and the maximum.
  */
 public final class StackWindows {
   private static final int N = 1024;
@@ -54,7 +68,7 @@ public final class StackWindows {
 
   private StackWindows() {}
 
-  /** A kernel with no spill: one multiply-add per lane, a handful of live vectors. */
+  /** A kernel with no spill: a multiply and an add per lane, a handful of live vectors. */
   public static final class Control implements Runnable {
     private final VectorSpecies<Double> s;
 
@@ -76,7 +90,8 @@ public final class StackWindows {
    * products, all of which are used again by the final combination, so that more vectors are live
    * than the 16 vector registers of AVX2 or the 32 of AVX-512 hold and C2 spills some to the stack
    * at every width. It carries no vector from one iteration to the next (C2 boxes those when
-   * there are many) and uses no mask (which would box at 128 bits on x86).
+   * there are many) and uses no mask (which would box at 128 bits on x86). That it spills and
+   * does not box is not checked here.
    */
   public static final class Spill implements Runnable {
     private final VectorSpecies<Double> s;
@@ -232,6 +247,9 @@ public final class StackWindows {
     boolean verbose = false;
     boolean phases = false;
     for (int i = 0; i < args.length; i++) {
+      if (args[i].startsWith("--") && !args[i].equals("--phases") && i + 1 >= args.length) {
+        throw new IllegalArgumentException("option " + args[i] + " needs a value");
+      }
       switch (args[i]) {
         case "--kernel" -> name = args[++i];
         case "--bits" -> bits = Integer.parseInt(args[++i]);
@@ -260,20 +278,33 @@ public final class StackWindows {
     }
     System.out.println("jvm: " + System.getProperty("java.vm.version") + " | " + jvmArgs);
     System.out.println("kernel: " + name + (name.equals("spill") || name.equals("control")
-        ? " at " + bits + " bits" : "") + ", depths 0.." + depths + ", " + reps + " calls each, " + passes + " passes");
+        ? " at " + bits + " bits" : "") + ", depths 0.." + depths + ", " + reps + " calls each, "
+        + passes + " passes");
     for (int i = 0; i < 40000; i++) {
       kernel.run();
     }
-    time(reps);
+    // The timing loop is compiled before the sweep too, so that its frame is the same at every
+    // depth: at a lower tier the first depths would read slow and look like a band.
+    for (int i = 0; i < 300; i++) {
+      time(reps);
+    }
     // Every depth is timed once per pass and the passes run over all the depths in turn, so that a
     // burst of noise on the machine (a browser, a build) would have to hit the same depth in every
     // pass to show: the minimum over the passes is the depth's time.
     double[] ns = new double[depths + 1];
     java.util.Arrays.fill(ns, Double.MAX_VALUE);
-    for (int pass = 0; pass < passes; pass++) {
-      for (int d = 0; d <= depths; d++) {
-        ns[d] = Math.min(ns[d], descend(d, 1, 2, reps));
+    int reached = 0;
+    try {
+      for (int pass = 0; pass < passes; pass++) {
+        for (int d = 0; d <= depths; d++) {
+          reached = d;
+          ns[d] = Math.min(ns[d], descend(d, 1, 2, reps));
+        }
       }
+    } catch (StackOverflowError e) {
+      System.out.println("The stack overflowed at depth " + reached + ": raise -Xss or lower"
+          + " --depths.");
+      System.exit(2);
     }
     if (phases) {
       // For `perf stat -I`: the slowest depth, then a depth near the median, each run for about
@@ -288,11 +319,14 @@ public final class StackWindows {
           slowest = d;
         }
       }
-      for (int d = depths; d >= 0; d--) {
-        if (ns[d] <= med * 1.02 && ns[d] >= med * 0.98) {
+      for (int d = 0; d <= depths; d++) {
+        if (Math.abs(ns[d] - med) < Math.abs(ns[fast] - med)) {
           fast = d;
-          break;
         }
+      }
+      if (Math.abs(ns[fast] - med) > 0.02 * med) {
+        System.out.println("note: no depth is within 2% of the median; the fast phase is the"
+            + " nearest.");
       }
       System.out.printf("phases: slow depth %d (%.0f ns), fast depth %d (%.0f ns), median %.0f%n",
           slowest, ns[slowest], fast, ns[fast], med);
@@ -330,8 +364,9 @@ public final class StackWindows {
         }
       }
     }
-    System.out.printf("median %.0f ns per call; slow depths (more than %.2f times the median): %d of %d%n",
-        median, threshold, slow, depths + 1);
+    System.out.printf("min %.0f, median %.0f, max %.0f ns per call; slow depths (more than %.2f"
+        + " times the median): %d of %d%n", sorted[0], median, sorted[sorted.length - 1],
+        threshold, slow, depths + 1);
     StringBuilder b = new StringBuilder("bands:");
     for (int[] band : bands) {
       b.append(band[0] == band[1] ? " " + band[0] : " " + band[0] + "-" + band[1]);
