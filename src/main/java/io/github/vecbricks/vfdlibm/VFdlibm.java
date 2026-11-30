@@ -104,8 +104,8 @@ import jdk.incubator.vector.VectorMask;
  *       {@code tanh} (the {@code *-neoversen2-2026-11-29.txt} and {@code
  *       *-neoversen2-2026-11-30.txt} files), and allocation on an Arm host with vectors wider than
  *       128 bits. The {@code tanh-<host>-2026-11-29.txt} files time the arm that finished its
- *       non-finite lanes per lane; {@code tanh-neoversen2-2026-11-30.txt} and {@code
- *       tanh-epyc9v45-2026-11-30.txt} time the present arm, and the {@code tanh-pair-*} files
+ *       non-finite lanes per lane; {@code tanh-neoversen2-2026-11-30.txt}, {@code
+ *       tanh-epyc9v45-2026-11-30.txt} and {@code tanh-epyc7763-2026-11-30.txt} time the present arm, and the {@code tanh-pair-*} files
  *       compare the two. What {@code tanh} allocates is read only by CI's allocation check.
  * </ul>
  *
