@@ -1801,10 +1801,12 @@ mnemonic); the other operations count the same at both widths.
   preferred species on common data).
   The public entry `VFdlibm.atan2` has rows of its own since issue 205 (`public256`,
   `publicPreferred` and `publicMax`): on the EPYC 7763 (a run and its re-run,
-  `bench/results/atan2-epyc7763-2026-11-30.txt`) it reads within 3.4% of the guarded arm it runs,
-  in both directions, and on the Arm host (`atan2-neoversen2-2026-11-30.txt`, a run and its
-  re-run) within about 1%, so the call frame above `Atan2.atan2` costs nothing a benchmark can
-  separate from noise on either.
+  `bench/results/atan2-epyc7763-2026-11-30.txt`) its 256-bit row reads 1.0% to 3.4% above the
+  guarded arm it runs in all four readings, while the preferred and max rows, methods of the same
+  width, read in both directions, and on the Arm host (`atan2-neoversen2-2026-11-30.txt`, a run
+  and its re-run) it reads about 1% above it at the preferred species. A cost of a few percent is
+  possible; these runs do not separate it from the run-to-run and per-method differences (only 6
+  of the EPYC file's 18 rows agree within 1% between its two runs), and no pair was run.
   atan2 has no finish arm (both arms compute the special lanes
   in the vector; blended runs their blends in every vector, guarded behind a test), so rule 1 of
   issue #30 does not pick between them ([the issue's corrected
