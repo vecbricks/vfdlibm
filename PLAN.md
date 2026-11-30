@@ -237,8 +237,8 @@ and every lane in the vector, the infinities and NaNs blended in (PROOFS.md, L24
   `acos`, `TanhBenchmark` one for `tanh` (the `tanh-<host>-2026-11-29.txt` files read the arm as
   it was before its non-finite lanes became blends, and the `tanh-pair-*` files compare it with
   the present one; `tanh-neoversen2-2026-11-30.txt`, `tanh-epyc9v45-2026-11-30.txt`,
-  `tanh-epyc7763-2026-11-30.txt` and `tanh-xeon6973p-2026-11-30.txt` time the present arm (the Xeon
-  8573C's file of it is still to come),
+  `tanh-epyc7763-2026-11-30.txt`, `tanh-xeon6973p-2026-11-30.txt` and
+  `tanh-xeon8573c-2026-11-30.txt` time the present arm,
   `Atan2Benchmark` two for `atan2` (the blended and the guarded arm, over two arrays) and `HypotBenchmark` one for `hypot`
   (over two arrays; its rows are `blended*` now, and the files below name the older code's
   `finish*` rows; `hypot-epyc7763-2026-11-23.txt` reads it before

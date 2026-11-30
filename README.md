@@ -22,14 +22,14 @@ files:
 
 | Function | xeon8573c (AVX-512): common / mixed | xeon6973p (AVX-512): common / mixed | epyc9v45 (AVX-512): common / mixed | epyc7763 (AVX2): common / mixed | neoversen2 (Arm): common / mixed |
 |---|---|---|---|---|---|
-| `exp` | older code | 6.47x / 3.20x | 8.02x / 4.14x | 4.34x / 2.61x | 2.61x / 1.88x |
+| `exp` | 6.73x / 3.41x | 6.47x / 3.20x | 8.02x / 4.14x | 4.34x / 2.61x | 2.61x / 1.88x |
 | `expm1` | 4.03x / 3.03x | not measured | not measured | 1.90x / 1.74x | not measured |
 | `log` | 4.12x / 2.38x | not measured | not measured | 2.44x / 1.97x | not measured |
 | `log10` | 4.41x / 2.76x | not measured | not measured | 2.30x / 1.86x | not measured |
 | `log1p` | 3.39x / 2.81x | not measured | not measured | 1.95x / 1.56x | not measured |
 | `sinh` | 3.53x / 2.74x | not measured | not measured | 2.12x / 1.68x | not measured |
 | `cosh` | 3.49x / 1.84x | not measured | not measured | 2.20x / 1.71x | not measured |
-| `tanh` | not measured | 2.58x / 1.55x | 3.08x / 2.09x | 1.48x / 1.27x | 1.09x / 1.02x |
+| `tanh` | 3.08x / 1.75x | 2.58x / 1.55x | 3.08x / 2.09x | 1.48x / 1.27x | 1.09x / 1.02x |
 | `asin` | 2.31x / 2.08x | not measured | not measured | 2.07x / 1.52x | not measured |
 | `atan` | 3.48x / 2.30x | not measured | not measured | 1.77x / 1.51x | not measured |
 | `acos` | 2.21x / 1.90x | not measured | not measured | 1.99x / 1.36x | not measured |
