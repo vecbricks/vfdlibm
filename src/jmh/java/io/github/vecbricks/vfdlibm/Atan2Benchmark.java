@@ -27,10 +27,12 @@ import org.openjdk.jmh.annotations.Warmup;
 /**
  * atan2 over two arrays of 1024 doubles ({@code y} and {@code x}): the scalar {@code
  * StrictMath.atan2} loop and the two arms of {@link Atan2}, {@code blended} (the special lanes'
- * blends in every vector) and {@code guarded} (behind one test; {@code VFdlibm.atan2} runs it),
- * at 256 bits, at the host's preferred species and at {@code SPECIES_MAX}. 128 bits is left out:
- * on x86 C2 lowers no mask at two 64-bit lanes, so every 128-bit arm boxes (SKILLS.md). {@code
- * bench/alloc-check.py} reads it for what the bodies allocate, and
+ * blends in every vector), {@code guarded} (behind one test; {@code VFdlibm.atan2} runs it) and
+ * {@code public} ({@code VFdlibm.atan2} itself, the entry a client calls, one call frame above
+ * {@code Atan2.atan2}: a row of its own because a call frame can move a kernel's speed, issue
+ * 202), at 256 bits, at the host's preferred species and at {@code SPECIES_MAX}. 128 bits is
+ * left out: on x86 C2 lowers no mask at two 64-bit lanes, so every 128-bit arm boxes
+ * (SKILLS.md). {@code bench/alloc-check.py} reads it for what the bodies allocate, and
  * bench/results/atan2-xeon8573c-2026-11-22.txt and atan2-epyc7763-2026-11-22.txt time it, three
  * runs on the Xeon and a run and two re-runs on the EPYC, which give the two arms no direction
  * (the EPYC's third run reads blended over guarded at 1.27 at the preferred species on common
@@ -157,6 +159,33 @@ public class Atan2Benchmark {
     for (int i = 0; i < N; i += SMAX.length()) {
       Atan2.atan2Guarded(DoubleVector.fromArray(SMAX, ys, i),
           DoubleVector.fromArray(SMAX, xs, i), null).intoArray(out, i);
+    }
+    return out;
+  }
+
+  @Benchmark
+  public double[] public256() {
+    for (int i = 0; i < N; i += S256.length()) {
+      VFdlibm.atan2(DoubleVector.fromArray(S256, ys, i), DoubleVector.fromArray(S256, xs, i))
+          .intoArray(out, i);
+    }
+    return out;
+  }
+
+  @Benchmark
+  public double[] publicPreferred() {
+    for (int i = 0; i < N; i += SP.length()) {
+      VFdlibm.atan2(DoubleVector.fromArray(SP, ys, i), DoubleVector.fromArray(SP, xs, i))
+          .intoArray(out, i);
+    }
+    return out;
+  }
+
+  @Benchmark
+  public double[] publicMax() {
+    for (int i = 0; i < N; i += SMAX.length()) {
+      VFdlibm.atan2(DoubleVector.fromArray(SMAX, ys, i), DoubleVector.fromArray(SMAX, xs, i))
+          .intoArray(out, i);
     }
     return out;
   }
