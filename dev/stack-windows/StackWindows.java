@@ -37,7 +37,12 @@ import jdk.incubator.vector.VectorSpecies;
  * {@code control} (a multiply-add per lane, no spill) or the name of a class with a public no-argument
  * constructor that implements {@code Runnable} (put it on the class path; it is the kernel);
  * {@code --bits} 128, 256 or 512 for the built-in kernels; {@code --depths} the deepest depth;
- * {@code --reps} calls per measurement; {@code --threshold} the ratio to the median (default 1.25); {@code --passes} how many times each depth is timed, in separate passes over all depths; {@code -v} prints every depth. The windows it finds are a
+ * {@code --reps} calls per measurement; {@code --threshold} the ratio to the median (default 1.25); {@code --passes} how many times each depth is timed, in separate passes over all depths; {@code -v} prints every depth; {@code --phases} (for {@code perf stat -I 250} on one core) times
+ * the slowest depth and a depth near the median for three seconds each, twice, with a quiet second
+ * between, so that counter intervals tell the phases apart. The built-in {@code spill} kernel is
+ * not a known exposed kernel: whether any kernel shows windows depends on the JDK build, the CPU
+ * and the launch, and a sweep that finds none means nothing without a kernel known to be exposed
+ * on that host (issue 202). The windows it finds are a
  * property of the JDK build, the CPU and the compiled frame, so read them for one of each.
  */
 public final class StackWindows {
@@ -225,6 +230,7 @@ public final class StackWindows {
     int passes = 4;
     double threshold = 1.25;
     boolean verbose = false;
+    boolean phases = false;
     for (int i = 0; i < args.length; i++) {
       switch (args[i]) {
         case "--kernel" -> name = args[++i];
@@ -234,6 +240,7 @@ public final class StackWindows {
         case "--passes" -> passes = Integer.parseInt(args[++i]);
         case "--threshold" -> threshold = Double.parseDouble(args[++i]);
         case "-v" -> verbose = true;
+        case "--phases" -> phases = true;
         default -> throw new IllegalArgumentException("unknown option " + args[i]);
       }
     }
@@ -267,6 +274,41 @@ public final class StackWindows {
       for (int d = 0; d <= depths; d++) {
         ns[d] = Math.min(ns[d], descend(d, 1, 2, reps));
       }
+    }
+    if (phases) {
+      // For `perf stat -I`: the slowest depth, then a depth near the median, each run for about
+      // three seconds with a quiet second between, so the counter intervals tell the phases apart.
+      int slowest = 0;
+      int fast = 0;
+      double[] byTime = ns.clone();
+      java.util.Arrays.sort(byTime);
+      double med = byTime[byTime.length / 2];
+      for (int d = 0; d <= depths; d++) {
+        if (ns[d] > ns[slowest]) {
+          slowest = d;
+        }
+      }
+      for (int d = depths; d >= 0; d--) {
+        if (ns[d] <= med * 1.02 && ns[d] >= med * 0.98) {
+          fast = d;
+          break;
+        }
+      }
+      System.out.printf("phases: slow depth %d (%.0f ns), fast depth %d (%.0f ns), median %.0f%n",
+          slowest, ns[slowest], fast, ns[fast], med);
+      for (int round = 0; round < 2; round++) {
+        for (int d : new int[] {slowest, fast}) {
+          Thread.sleep(1500);
+          long end = System.nanoTime() + 3_000_000_000L;
+          double sink = 0;
+          while (System.nanoTime() < end) {
+            sink += descend(d, 1, 2, reps);
+          }
+          System.out.println("phase depth " + d + " done " + (sink > 0 ? "" : "?"));
+        }
+      }
+      Thread.sleep(1500);
+      return;
     }
     if (verbose) {
       for (int d = 0; d <= depths; d++) {
