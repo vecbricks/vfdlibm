@@ -24,6 +24,7 @@ Every data figure reads only committed files, and asserts what it draws:
 The page-boundary figure is a diagram whose numbers (4096, 768, 32, 64) are the program's.
 """
 
+import math
 import re
 import sys
 from pathlib import Path
@@ -158,7 +159,7 @@ def fig_sweep():
     quiet_pct = f"{100 * (quiet - 1):.1f}"
     top = max(r for o, r in allp)
     f = Fig("frame-sweep", "Moving a frame down the stack",
-            "One C kernel, no JVM: its time at 512 frame positions, 16 bytes apart, against the page offset of its array.",
+            "One C kernel, no JVM: its time at 128 page offsets, 32 bytes apart, each measured four times.",
             f"The kernel's time is within {quiet_pct}% of the fastest at every position whose 768-byte "
             f"array fits in its page, and up to {100 * (top - 1):.0f}% slower at every position where "
             "it reaches past the page's end, from page offset 3344 to 4080.")
@@ -238,8 +239,8 @@ def fig_counters():
         f.text(M + 100, y + 38, short(fast[e]), size=15, mono=True, anchor="end")
         f.text(M + 150, y + 38, "slow", size=14, fill=GREY)
         f.text(M + 250, y + 38, short(slow[e]), size=15, mono=True, anchor="end")
-        if ratio >= 1000:      # a count of a few thousand has two significant digits, not five
-            txt = "about " + f"{float(f'{ratio:.2g}'):,.0f}×".replace(",", " ")
+        if ratio >= 1000:      # the fast side is a count of a few thousand: it varies between launches
+            txt = "over " + f"{10 ** int(math.log10(ratio)):,}×".replace(",", " ")
         else:
             txt = f"{ratio:.2f}×"
         f.text(M + IW, y + 38, txt, size=17, mono=True, weight=700, fill=ORANGE_T if moved else GREY,

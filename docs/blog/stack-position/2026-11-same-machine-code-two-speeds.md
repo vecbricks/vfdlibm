@@ -70,13 +70,12 @@ speeds.
 What did change was where the compiled method's stack frame sat. I called the same compiled kernel
 from deeper and deeper stack frames (a recursive helper kept in the interpreter, one frame per
 step, so that each step moves the stack by a fixed amount) and timed it at each depth. The time was
-not smooth. Narrow bands of depths were much slower, and the bands came back at a regular distance
-of stack, about a page. The pattern was the same in three different JVM builds, shifted by a
-constant. Which builds were slow at the depth the benchmark happens to run at, and by how much, is
-in the comments of [vfdlibm issue 202](https://github.com/vecbricks/vfdlibm/issues/202); I did
-not keep those sweeps as committed results, so this post quotes none of their numbers. The hosted
-benchmarks run on Zulu's JDK 25.0.5.1, and the slowdown they show is in the committed files
-above.
+not smooth: narrow bands of depths were much slower, recurring at a regular distance of stack. I
+recorded those sweeps, for three JVM builds, as comments on
+[vfdlibm issue 202](https://github.com/vecbricks/vfdlibm/issues/202) and not as committed results,
+so please read them there as my notes and not as data this post stands on, and it quotes none of
+their numbers. The hosted benchmarks run on Zulu's JDK 25.0.5.1, and the slowdown they show is in
+the committed files above.
 
 <!-- editor: these sweeps were laptop measurements of 28 and 29 November 2026, discussed with the
      logs on vfdlibm issue 202. Their raw output was not kept as a committed file, so this post
@@ -94,21 +93,22 @@ against 17,632 for the loop). Only my ability to *show* it on the laptop went aw
 
 If the cause is the CPU and not the JVM, I should be able to reproduce a position-dependent slowdown
 in a few lines of C. So I wrote one: a function that stores 24 vectors of 256 bits into an array in
-its own stack frame and reloads them, each reload feeding the next store. A driver shifts the
-frame down in 16-byte steps and times the function at 512 positions, all positions in turn, seven
-passes, keeping the minimum of each.
+its own stack frame and reloads them, each reload feeding the next store. A driver shifts the frame down with `alloca` and times the function at 512 positions, all positions
+in turn, seven passes, keeping the minimum of each. The array's page offset moves 32 bytes every
+second position, so the 512 positions cover 128 distinct page offsets, each four times.
 
-[![Time against the page offset of the array for one C kernel, 512 positions: every position is within 1.2% of the fastest unless the 768-byte array reaches past the end of its 4 KiB page, which makes the kernel up to 17% slower.](img/frame-sweep.svg)](img/frame-sweep.svg)
+[![Time against the page offset of the array for one C kernel at 128 page offsets 32 bytes apart: every position is within 0.7% of the fastest unless the 768-byte array reaches past the end of its 4 KiB page, which makes the kernel up to 16% slower.](img/frame-sweep.svg)](img/frame-sweep.svg)
 
 Most positions run at the same speed. But when the 768-byte array starts late enough in a page
-that it reaches into the next one (page offsets from 3,344 up), the function is slower, by up to 17%. That held in two launches of each of two variants of the program.
+that it reaches into the next one (the sweep samples every 32 bytes: the array fits at page offset 3,312 and reaches into the
+next page at 3,344), the function is slower, by up to 16%. That held in two launches of each of two variants of the program.
 
 The CPU can tell me why, because it counts. The same kernel at a fast and at a slow position:
 
-[![Counters at a fast and a slow position: 15% more cycles at the slow position, about 41,000 times as many loads that cross a 4 KiB page, 1.4 times as many that cross a cache line, and no change in store-to-load forwarding.](img/counters.svg)](img/counters.svg)
+[![Counters at a fast and a slow position: 15% more cycles at the slow position, over ten thousand times as many loads that cross a 4 KiB page, 1.4 times as many that cross a cache line, and no change in store-to-load forwarding.](img/counters.svg)](img/counters.svg)
 
-The slow position makes 173.7 million loads that cross a page boundary where the fast one makes
-about 4,300. Store-to-load forwarding, the other mechanism I suspected, did not move at all. A 32-byte vector load that starts 8 bytes before the end of a page (as the slow position's
+The slow position makes about 174 million loads that cross a page boundary where the fast one makes
+a few thousand. Store-to-load forwarding, the other mechanism I suspected, did not move at all. A 32-byte vector load that starts 8 bytes before the end of a page (as the slow position's
 slot does here) has bytes in two pages and in two cache lines, and AMD's Zen 5 optimization guide says that operations misaligned across a 4 Kbyte
 boundary "will in some cases incur additional significant penalties":
 
@@ -126,7 +126,7 @@ related.
 
 But "plausible" is all it is, and I want to say what the C kernel does *not* show:
 
-- It reaches 17%, well short of the slowdown the JIT-compiled kernels showed (issue 202 has those
+- It reaches 16%, well short of the slowdown the JIT-compiled kernels showed (issue 202 has those
   numbers).
 - I could not put the same counters on a slow JIT-compiled run, because the laptop no longer
   produces one. So I have not shown that this is the JVM's mechanism.
@@ -154,8 +154,7 @@ result = result.blend(special, nonFinite);
 compute `one/x + one` for the NaN lanes too, and the results matched `StrictMath`. But IEEE 754
 and the Java language leave a NaN result's payload and sign to the hardware, so "it matched" is a
 fact about the CPUs I tested, not a promise. A review of the change asked whether I could do without it. I
-could: for every NaN input `StrictMath.tanh` returns that input with the quiet bit set (I checked
-that for every NaN pattern and 20,000 random payloads), so the port now does exactly that, with
+could: for every NaN input `StrictMath.tanh` returns that input with the quiet bit set (I checked that for a set of chosen NaN patterns and 20,000 random payloads: a sample, not a proof), so the port now does exactly that, with
 integer operations. What is left to trust is something about `StrictMath`, which the test checks
 on every JDK it runs on, and nothing about a vector unit.
 
@@ -166,8 +165,10 @@ That choice has a price, and I measured it on five CPUs:
 On the host that showed the problem the common-data rows are 54.6% faster. Mixed data, where lanes
 really are special, is faster on four of the five CPUs (up to 15.7%). The cost is the other
 side: three CPUs read 4% to 6% slower on common data, and the EPYC 7763 reads 3% slower on mixed
-data, because the head now always computes the blends where the old code skipped a branch. All of
-that is under the 10% my benchmark pairs count as a real change, and I am telling you anyway.
+data, because the head now always computes the blends where the old code skipped a branch. All of that is under the 10% my benchmark pairs count as a real change, and I am telling you
+anyway. The same pair files have rows that do cross it, for widths the hardware lacks: the 512-bit
+rows on the EPYC 7763 and the 256-bit rows on the Arm host run in software, read 11% to 14% slower,
+and made those two runs end in a failed verdict. No client runs those widths on those hosts.
 On the Arm host the vector code barely beats the plain loop at all (1.09× on common data, 1.02×
 on mixed), which the files do not explain either.
 
@@ -213,19 +214,19 @@ and in the repository's `bench/results/`, with each file's provenance at its top
   before it (the fix and price figures).
 - `dev/stack-windows/StackWindows.java`: the sweep tool, with a self-test.
 - `TanhTest.strictMathQuietsEveryNaN` and `PROOFS.md`, lemma L24 (c): the check that
-  `StrictMath.tanh` of a NaN is the NaN with its quiet bit set, over every NaN pattern and 20,000
-  random payloads, and the lemma that says what is proven and what is only observed.
+  `StrictMath.tanh` of a NaN is the NaN with its quiet bit set, over a set of chosen NaN patterns and 20,000 random payloads, and the lemma that says what is proven and what is only observed.
 - vfdlibm [issue 202](https://github.com/vecbricks/vfdlibm/issues/202): the investigation,
   including the JVM sweeps I do not reproduce here.
 
-The AMD quotations are from the Zen 5 Software Optimization Guide (AMD publication 58455).
+The AMD quotation is from the Zen 5 Software Optimization Guide (AMD publication 58455), section
+2.6.2. To see what C2 decides I built a JDK from source and added diagnostic printing, for
+diagnosis only: nothing from its source was copied into vfdlibm, whose `tanh` was written from Sun's
+fdlibm 5.3 C source.
 
 <!-- editor: the AMD quotation is checked against the PDF itself (Zen 5 Software Optimization
      Guide, publication 58455 Revision 1.00, August 2024, section 2.6.2 "L1 Data Cache", the note
      under its misalignment text); I fetched the PDF through the kernel bugzilla, which hosts
-     AMD's guides. --> No JDK
-source was read for the C2 claims beyond the public bug record; the project's `tanh` was written
-from Sun's fdlibm 5.3 C source.
+     AMD's guides. -->
 
 <!-- owner: credit and any coordination with Varka are yours to decide: Varka's experience with
      the JIT and its sweep of this effect on the hosted EPYC 7763 (vfdlibm issue 202) belong in a

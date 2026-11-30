@@ -10,8 +10,11 @@
 /*
  * Does a kernel's speed depend on where its stack frame sits, with no JVM involved? The kernel
  * stores 256-bit vectors into a 768-byte array in its own frame and reloads them, each reload
- * feeding the next store through memory. The driver shifts the frame down in 16-byte steps with
- * alloca, over 8 KiB, and times the kernel at each position: all positions in turn, seven passes,
+ * feeding the next store through memory. The driver shifts the frame down with
+ * alloca(pos * 16 + 16), and the array's page offset moves 32 bytes every second position (alloca
+ * rounds, and the kernel's frame is aligned): 512 positions cover 128 distinct page offsets, each
+ * four times, over 16 KiB of stack. It times the kernel at each position: all positions in turn,
+ * seven passes,
  * the minimum of each (so that a burst of noise on the machine would have to hit the same position
  * in every pass to show). Own code, no third-party source.
  *
