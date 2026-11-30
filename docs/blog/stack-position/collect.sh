@@ -18,25 +18,33 @@ mkdir -p "$out"
 tmp=$(mktemp -d)
 gcc -O2 -mavx2 -DMODE=1 -DOFF=8 -o "$tmp/off8" "$here/frame-position.c"
 gcc -O2 -mavx2 -DMODE=1 -DOFF=0 -o "$tmp/off0" "$here/frame-position.c"
-commit=$(git -C "$here" rev-parse HEAD 2>/dev/null || echo "unknown (not a git checkout)")
 sha=$(sha256sum "$here/frame-position.c" | cut -d' ' -f1)
 flags=$(grep -m1 '^flags' /proc/cpuinfo | tr ' ' '\n' | grep -E '^(avx2|avx512f|avx512dq|fma)$' | sort | tr '\n' ' ')
 header() {
   echo "# $1"
   echo "# Laptop data of the post's author, from one core, to show the effect without a JVM: a diagnostic, not a"
   echo "# headline, and no figure here is a performance claim about vfdlibm."
-  echo "# repository commit $commit; frame-position.c sha256 $sha"
+  echo "# frame-position.c sha256 $sha"
   echo "# built with: gcc -O2 -mavx2 -DMODE=1 -DOFF=<the offset named below> frame-position.c; cpu flags of interest: ${flags}"
   echo "# collected by collect.sh on $(date -u +%F' '%H:%MZ), pinned to cpu $cpu"
   echo "# machine: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ //'), microcode $(grep -m1 microcode /proc/cpuinfo | cut -d: -f2- | sed 's/^ //')"
   echo "# kernel: $(uname -r), governor $(cat /sys/devices/system/cpu/cpu$cpu/cpufreq/scaling_governor 2>/dev/null || echo unknown), $(gcc --version | head -1)"
   echo "# load average at the start: $(cut -d' ' -f1-3 /proc/loadavg)"
 }
+# The stack base is randomized, so a launch has the array at 0 or 16 modulo 32. The figures need 16
+# (with 0 the 16-aligned variant's slots sit on 32-byte boundaries and never cross a page, which is
+# true and is the point, but a different sweep): a launch is repeated until the program reports 16.
 for off in 0 8; do
   for launch in 1 2; do
     f=$out/frame-position-sweep-off$off-launch$launch.txt
-    { header "frame-position.c, slots at array offset $off, launch $launch of 2"
-      taskset -c "$cpu" "$tmp/off$off" 2>/dev/null
+    ok=0
+    for try in 1 2 3 4 5 6 7 8 9 10; do
+      taskset -c "$cpu" "$tmp/off$off" > "$tmp/sweep.out" 2>/dev/null
+      if grep -q '^# array address modulo 32 in this launch: 16$' "$tmp/sweep.out"; then ok=1; break; fi
+    done
+    if [ "$ok" != 1 ]; then echo "collect.sh: no launch had the array at 16 modulo 32 in 10 tries" >&2; exit 1; fi
+    { header "frame-position.c, slots at array offset $off, launch $launch of 2 (launch tries: $try)"
+      cat "$tmp/sweep.out"
       echo "# load average at the end: $(cut -d' ' -f1-3 /proc/loadavg)"; } > "$f"
   done
 done

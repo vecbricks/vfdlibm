@@ -93,21 +93,29 @@ int main(int argc, char **argv) {
   int positions = 512, passes = 7, single = -1, reps = 30000;
   double in[4] = {1, 2, 3, 4}, sink = 0;
   uintptr_t w = 0;
+  int want_lo = -1, want_hi = -1;
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--positions")) positions = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--passes")) passes = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--reps")) reps = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--iters")) iters = atoi(argv[++i]);
-    else if (!strcmp(argv[i], "--want")) {
+    else if (!strcmp(argv[i], "--want") && i + 2 < argc) {
       /* the first position whose array starts at a page offset in [lo, hi] */
-      int lo = atoi(argv[i + 1]), hi = atoi(argv[i + 2]);
+      want_lo = atoi(argv[i + 1]);
+      want_hi = atoi(argv[i + 2]);
       i += 2;
-      for (int p = 0; p < 512; p++) {
-        at(p, in, 1, &w);
-        if ((int) (w & 0xfff) >= lo && (int) (w & 0xfff) <= hi) { single = p; break; }
-      }
-      if (single < 0) { fprintf(stderr, "no position in range\n"); return 1; }
     }
+  }
+  if (positions < 1 || positions > 4096) {
+    fprintf(stderr, "--positions must be from 1 to 4096\n");
+    return 1;
+  }
+  if (want_lo >= 0) {
+    for (int p = 0; p < positions; p++) {
+      at(p, in, 1, &w);
+      if ((int) (w & 0xfff) >= want_lo && (int) (w & 0xfff) <= want_hi) { single = p; break; }
+    }
+    if (single < 0) { fprintf(stderr, "no position in range\n"); return 1; }
   }
   if (single >= 0) {
     for (int r = 0; r < reps; r++) sink += at(single, in, iters, &w);
@@ -129,6 +137,13 @@ int main(int argc, char **argv) {
     }
   double lo = 1e30;
   for (int p = 0; p < positions; p++) if (best[p] < lo) lo = best[p];
+  /* The stack base is randomized (ASLR) from one launch to the next, so the array's address modulo
+     32 is 0 or 16 in a launch: with 32-byte slots on 32-byte boundaries (the 16-aligned variant
+     at 0) no slot crosses a page. The sweep says which launch it was. */
+  unsigned mask = 0;
+  for (int p = 0; p < positions; p++) mask |= 1u << (off[p] % 32 / 16);
+  printf("# array address modulo 32 in this launch: %s\n",
+         mask == 1 ? "0" : mask == 2 ? "16" : "mixed");
   printf("# position, page offset of the array, ns per iteration (minimum of %d passes), ratio to"
          " the fastest\n", passes);
   for (int p = 0; p < positions; p++)

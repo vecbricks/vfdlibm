@@ -83,7 +83,9 @@ def sweep(off):
     """[(page offset, ratio)] over the two launches of one sweep."""
     pts = []
     for launch in (1, 2):
-        for line in (DATA / f"frame-position-sweep-off{off}-launch{launch}.txt").read_text().splitlines():
+        text = (DATA / f"frame-position-sweep-off{off}-launch{launch}.txt").read_text()
+        assert "# array address modulo 32 in this launch: 16\n" in text, "a launch at another alignment"
+        for line in text.splitlines():
             if line.startswith("#") or not line.strip():
                 continue
             p, o, ns, r = line.split()
@@ -190,9 +192,9 @@ def fig_sweep():
     f.text((cx0 + cx1) / 2, cy1 + 42, "page offset of the array's first byte (bytes)", size=15, anchor="middle")
     y = cy1 + 62
     f.add(f'<circle cx="{M + 8}" cy="{y}" r="3.2" fill="none" stroke="{BLUE_S}" stroke-width="1.4"/>')
-    f.text(M + 20, y + 5, "slots 16-aligned", size=14)
-    f.add(f'<circle cx="{M + 160}" cy="{y}" r="2.2" fill="{ORANGE_S}"/>')
-    f.text(M + 172, y + 5, "slots 8 bytes off", size=14)
+    f.text(M + 20, y + 5, "slots at 16 mod 32", size=14)
+    f.add(f'<circle cx="{M + 190}" cy="{y}" r="2.2" fill="{ORANGE_S}"/>')
+    f.text(M + 202, y + 5, "slots at 24 mod 32", size=14)
     y += 28
     y = f.caption(y, "Ratio to the fastest position, the minimum of seven passes, two launches of "
                      "each variant pinned to one Zen 5 core (data/frame-position-sweep-off*-launch*.txt). "

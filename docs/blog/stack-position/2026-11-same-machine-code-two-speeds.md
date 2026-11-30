@@ -10,11 +10,11 @@
 <div class="summary" markdown="1" style="border: 1px solid #d6d6d6; border-radius: 12px; padding: 4px 16px; margin-bottom: 1.5em;">
 
 **In short.** vfdlibm's `tanh` was no faster than a plain loop of `StrictMath.tanh` on an AMD
-EPYC 7763, though the same code was three times as fast on a newer CPU. The slow part was a branch
-that never ran. Taking it out made the EPYC 7763 54% faster on ordinary data, and I learned two
-things on the way: how fast a compiled loop runs can depend on where its stack frame sits, and a
-benchmark that comes out flat proves nothing unless you know it could have shown the effect. I do
-not yet know why the CPU cares. This post is what I measured, what I could take out of the JVM
+EPYC 7763, though the same code was three times as fast on a newer CPU. The vector code had a branch that never ran. Taking it out made the EPYC 7763 about 55% faster on
+ordinary data (the old time over the new, less one: 35% less time), but I cannot say that the
+branch was the cause. I learned two things on the way: how fast a compiled loop runs can depend
+on where its stack frame sits, and a benchmark that comes out flat proves nothing unless you know
+it could have shown the effect. I do not yet know why the CPU cares. This post is what I measured, what I could take out of the JVM
 and reproduce, and what is still open.
 
 </div>
@@ -63,8 +63,8 @@ I did *not* find: why the never-taken branch was expensive at all.
 
 My first guess was the JIT compiler, C2. Maybe it compiled the loop differently on AVX2, boxing
 vectors or spilling registers because of the extra branch. I built the JDK from source and made it
-print what C2 decides for the benchmark's method. The slow runs and the fast runs had the
-*same machine code*. The compiler was not choosing differently; the same instructions ran at two
+print what C2 decides for the benchmark's method. In the runs I looked at (the dumps are in issue 202, not committed here), the slow runs and the
+fast runs had the *same machine code*. The compiler was not choosing differently; the same instructions ran at two
 speeds.
 
 What did change was where the compiled method's stack frame sat. I called the same compiled kernel
@@ -97,24 +97,30 @@ its own stack frame and reloads them, each reload feeding the next store. A driv
 in turn, seven passes, keeping the minimum of each. The array's page offset moves 32 bytes every
 second position, so the 512 positions cover 128 distinct page offsets, each four times.
 
-[![Time against the page offset of the array for one C kernel at 128 page offsets 32 bytes apart: every position is within 0.7% of the fastest unless the 768-byte array reaches past the end of its 4 KiB page, which makes the kernel up to 16% slower.](img/frame-sweep.svg)](img/frame-sweep.svg)
+[![Time against the page offset of the array for one C kernel at 128 page offsets 32 bytes apart: every position is within 0.5% of the fastest unless the 768-byte array reaches past the end of its 4 KiB page, which makes the kernel up to 17% slower.](img/frame-sweep.svg)](img/frame-sweep.svg)
 
 Most positions run at the same speed. But when the 768-byte array starts late enough in a page
 that it reaches into the next one (the sweep samples every 32 bytes: the array fits at page offset 3,312 and reaches into the
-next page at 3,344), the function is slower, by up to 16%. That held in two launches of each of two variants of the program.
+next page at 3,344), the function is slower, by up to 17%. That held in two launches of each of two variants of the program.
 
-The CPU can tell me why, because it counts. The same kernel at a fast and at a slow position:
+The CPU can say what happens in this kernel, because it counts. These numbers are from one Zen 5
+core of my laptop; the EPYC 7763 that showed the problem is a Zen 3 core, and I measured nothing
+on it but the benchmarks. The same kernel at a fast and at a slow position:
 
 [![Counters at a fast and a slow position: 15% more cycles at the slow position, over ten thousand times as many loads that cross a 4 KiB page, 1.4 times as many that cross a cache line, and no change in store-to-load forwarding.](img/counters.svg)](img/counters.svg)
 
-The slow position makes about 174 million loads that cross a page boundary where the fast one makes
-a few thousand. Store-to-load forwarding, the other mechanism I suspected, did not move at all. A 32-byte vector load that starts 8 bytes before the end of a page (as the slow position's
+The slow position makes about 173 million loads that cross a page boundary where the fast one makes
+a few thousand. Store-to-load forwarding, the other mechanism I suspected, did not move at all. (A 32-byte access that starts on a 32-byte boundary can never cross a 4 KiB
+page, since 4096 is a multiple of 32; the slots here start 16 or 24 bytes past one,
+which is why the sweep is not flat. The stack base is randomized, so each sweep file says which
+alignment its launch had.) A 32-byte vector load that starts 8 bytes before the end of a page (as the slow position's
 slot does here) has bytes in two pages and in two cache lines, and AMD's Zen 5 optimization guide says that operations misaligned across a 4 Kbyte
 boundary "will in some cases incur additional significant penalties":
 
 [![A diagram of a page's end: two copies of the same array of 24 slots of 32 bytes, one ending inside the page and one reaching into the next page, with one slot, bytes 4088 to 4119, crossing the boundary.](img/page-boundary.svg)](img/page-boundary.svg)
 
-That is a plausible reason for the JVM's behaviour too. A compiled kernel with many live vectors
+That is a candidate for the JVM's behaviour too, with the caveat that I showed it on a different
+core. A compiled kernel with many live vectors
 saves some of them in its stack frame, and which slot lands across a page depends on where the
 frame sits. A change in how C2 aligns those slots
 ([JDK-8370473](https://bugs.openjdk.org/browse/JDK-8370473), fixed in JDK 26) is public and may be
@@ -126,7 +132,7 @@ related.
 
 But "plausible" is all it is, and I want to say what the C kernel does *not* show:
 
-- It reaches 16%, well short of the slowdown the JIT-compiled kernels showed (issue 202 has those
+- It reaches 17%, well short of the slowdown the JIT-compiled kernels showed (issue 202 has those
   numbers).
 - I could not put the same counters on a slow JIT-compiled run, because the laptop no longer
   produces one. So I have not shown that this is the JVM's mechanism.
@@ -162,13 +168,20 @@ That choice has a price, and I measured it on five CPUs:
 
 [![The change in time of the merged tanh against the code before it on five CPUs: the AMD EPYC 7763 54.6% faster on common data and 3.2% slower on mixed; the EPYC 9V45 5.4% and 15.7% faster; the Intel Xeon 8573C 3.8% slower and 10.9% faster; the Xeon 6973P-C 6.3% slower and 8.2% faster; the Arm Neoverse N2 4.1% slower and 14.1% faster.](img/fix.svg)](img/fix.svg)
 
-On the host that showed the problem the common-data rows are 54.6% faster. Mixed data, where lanes
-really are special, is faster on four of the five CPUs (up to 15.7%). The cost is the other
-side: three CPUs read 4% to 6% slower on common data, and the EPYC 7763 reads 3% slower on mixed
-data, because the head now always computes the blends where the old code skipped a branch. All of that is under the 10% my benchmark pairs count as a real change, and I am telling you
-anyway. The same pair files have rows that do cross it, for widths the hardware lacks: the 512-bit
-rows on the EPYC 7763 and the 256-bit rows on the Arm host run in software, read 11% to 14% slower,
-and made those two runs end in a failed verdict. No client runs those widths on those hosts.
+On the host that showed the problem the common-data rows are 54.6% faster ("faster" here is the old
+time over the new, less one, so 35% less time). By the pair's own rule, a change counts when both
+the median and the best of its five rounds move by 10% or more, and three of the ten changes in
+the figure do: the EPYC 7763's common rows, and the mixed rows of the EPYC 9V45 (+15.7%) and the
+Arm host (+14.1%). The other seven are under 10%, so I would not read a direction into any one of
+them. What I do notice is the same sign on several CPUs: mixed data is up on all four hosts but
+the EPYC 7763, and common data is down by 4% to 6% on the two Xeons and the Arm host, which fits
+the head always computing the blends where the old code skipped a branch. The same pair files have
+rows that cross the rule the wrong way, for widths the hardware lacks: the 512-bit rows on the
+EPYC 7763 and the 256-bit rows on the Arm host run in software, read 11% to 14% slower, and made
+those two runs end in a failed verdict. No client runs those widths on those hosts.
+
+The speed-up goes with removing the branch; I have not shown that the branch was the cause, or
+that the new code is safe from a later change to its frame that could bring the slowdown back.
 On the Arm host the vector code barely beats the plain loop at all (1.09× on common data, 1.02×
 on mixed), which the files do not explain either.
 
