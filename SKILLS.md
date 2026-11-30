@@ -658,14 +658,14 @@ mnemonic); the other operations count the same at both widths.
   The four hosts above stay the only ones headline numbers come from. The timings of this one
   (`exp`, `hypot` and `tanh` of 29 November 2026, `bench/results/*-neoversen2-2026-11-29.txt`, and
   `exp` and `tanh` again of 30 November on the code that is merged,
-  `bench/results/*-neoversen2-2026-11-30.txt`, a run and its re-run each, agreeing within 0.5%)
-  read, for `StrictMath` over the default arm at 128 bits, `exp` 2.61x common and 1.88x mixed
-  (1.89x on 29 November, since its code did not change), `hypot` 0.70x and 0.80x, and `tanh` 1.09x
-  and 1.02x (the merged arm, whose non-finite lanes are blends; the earlier arm read 1.14x and
-  0.90x on 29 November, and the pair file `tanh-pair-neoversen2-2026-11-30.txt` reads the two
-  against each other): the vector arm of `hypot` does not beat the scalar loop on either kind of
-  data, and `tanh`'s barely does, by 9% and 2%; the files do not say why. Whether the ports' arms
-  should differ on Arm waits for host runs.
+  `bench/results/*-neoversen2-2026-11-30.txt`, a run and its re-run each, agreeing within 0.6%)
+  read, for `StrictMath` over the default arm at 128 bits, `exp` 2.61x common and 1.88x to 1.89x
+  mixed (a run and its re-run; 1.89x on 29 November, the same code), `hypot` 0.70x and 0.80x, and
+  `tanh` 1.09x and 1.02x (the merged arm, whose non-finite lanes are blends; the earlier arm read
+  1.14x and 0.90x on 29 November, and the pair file `tanh-pair-neoversen2-2026-11-30.txt` reads
+  the two against each other): the vector arm of `hypot` does not beat the scalar loop on either
+  kind of data, and `tanh`'s barely does, by 9% and 2%; the files do not say why. Whether the
+  ports' arms should differ on Arm waits for host runs.
 - **The EPYC 9V74 is not a host: its runners expose no AVX-512.** The three GitHub 9V74 VMs that
   Varka measured had no `avx512` flags and ran at `UseAVX=2`, `MaxVectorSize=32`, so a 9V74 file
   could only ever decide for Zen 4 at AVX2 width, which the EPYC 7763 already covers. It was
