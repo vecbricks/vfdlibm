@@ -68,10 +68,11 @@ machine read three times, and the census below has no part column: its 332 Arm j
 these three on the features and the JVM's flags, and the part `0xd49` itself is read only in
 these. `lscpu`'s name is its own lookup of those fields and is not what the check reads.
 
-**What the host is for today: allocation readings.** `bench/alloc-check.py --preferred-only`
-runs there in `ci.yml` (`bench/results/alloc-arm-2026-11-20.txt`). Its timings are the three
-files of 29 November 2026 (`exp-`, `hypot-` and `tanh-neoversen2-2026-11-29.txt`, a run and its
-re-run each); none is a headline, and whether the ports' arms should differ on Arm waits for host runs.
+**What the host is for today: allocation readings.** `bench/alloc-check.py --preferred-only` runs
+there in `ci.yml` (`bench/results/alloc-arm-2026-11-20.txt`). Its timings are the files of 29 and 30
+November 2026 (`exp-`, `hypot-` and `tanh-neoversen2-2026-11-29.txt`, and `exp-` and
+`tanh-neoversen2-2026-11-30.txt` of the merged `tanh`, a run and its re-run each); none is a
+headline, and whether the ports' arms should differ on Arm waits for host runs.
 
 ### The 8573C's two readings
 

@@ -50,8 +50,9 @@ import org.openjdk.jmh.annotations.Warmup;
  * allocates, which means the body boxed. The {@code *Max} row is at {@code
  * DoubleVector.SPECIES_MAX}. {@code tanh-epyc7763-2026-11-29.txt}, {@code
  * tanh-epyc9v45-2026-11-29.txt} and {@code tanh-neoversen2-2026-11-29.txt} (all under {@code
- * bench/results/}) time the arm with its non-finite lanes finished per lane; the {@code
- * tanh-pair-*} files there compare that arm with this one.
+ * bench/results/}) time the arm with its non-finite lanes finished per lane; {@code
+ * tanh-neoversen2-2026-11-30.txt} times this one on the Arm host, and the {@code tanh-pair-*}
+ * files there compare the two.
  */
 @State(Scope.Thread)
 @BenchmarkMode(Mode.AverageTime)
