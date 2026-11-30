@@ -1601,19 +1601,23 @@ mnemonic); the other operations count the same at both widths.
   (`tanh-pair-neoversen2-2026-11-30.txt`) the common rows 4% slower, under 10%, and the mixed rows
   14% faster, the arm reading 1.09x of the scalar loop on common data and 1.02x on mixed data, so
   it barely beats the scalar loop there. Both verdicts count the software-width rows as slower,
-  which no client runs on those hosts. Earlier heads, which computed the infinities with a vector
-  divide, read the EPYC 7763's common rows 64% faster (`tanh-pair-epyc7763-2026-11-29.txt`) and
-  the Arm host's common rows 6% slower and mixed rows 11.6% faster
-  (`tanh-pair-neoversen2-2026-11-29.txt`), and the full-width AVX-512 EPYC 9V45 mixed rows 15% to
-  17% faster with the common rows within the pair's 10% (`tanh-pair-epyc9v45-2026-11-29.txt`). No
-  pair of the Xeons exists yet. What the pairs do not show is that taking the call out is the
-  cause: diagnostic runs on a branch that was never merged (issue 202 holds them, not as committed
-  results, so their figures are not quoted here) found the slow and the fast compile to be the
-  same machine code, and the speed to depend on where the compiled frame sits on the stack, which
-  a change of frame moves. So the change may have moved the frame, and an unrelated edit may move
-  it back; what the CPU does at a slow position is not settled. A benchmark whose data has no rare
-  lane reads a rare branch that was never taken, which is what a caller without infinities or NaNs
-  has, so the `common` rows are the ones to read first.
+  which no client runs on those hosts. On the three AVX-512 hosts the merged code reads, one pair
+  each (`tanh-pair-xeon6973p-2026-11-30.txt`, `tanh-pair-xeon8573c-2026-11-30.txt`,
+  `tanh-pair-epyc9v45-2026-11-30.txt`): the common rows from 6% slower to 8% faster, none counting
+  by the pair's 10% (the Xeons 2% to 6% slower, the EPYC 9V45 1% to 8% faster), and the mixed rows
+  8% to 18% faster, no row slower by 10% anywhere. Earlier heads, which computed the infinities
+  with a vector divide, read the EPYC 7763's common rows 64% faster
+  (`tanh-pair-epyc7763-2026-11-29.txt`) and the Arm host's common rows 6% slower and mixed rows
+  11.6% faster (`tanh-pair-neoversen2-2026-11-29.txt`), and the EPYC 9V45's mixed rows 15% to 17%
+  faster with the common rows within the pair's 10% (`tanh-pair-epyc9v45-2026-11-29.txt`). What
+  the pairs do not show is that taking the call out is the cause: diagnostic runs on a branch that
+  was never merged (issue 202 holds them, not as committed results, so their figures are not
+  quoted here) found the slow and the fast compile to be the same machine code, and the speed to
+  depend on where the compiled frame sits on the stack, which a change of frame moves. So the
+  change may have moved the frame, and an unrelated edit may move it back; what the CPU does at a
+  slow position is not settled. A benchmark whose data has no rare lane reads a rare branch that
+  was never taken, which is what a caller without infinities or NaNs has, so the `common` rows are
+  the ones to read first.
 - **The 22 is not tight, and the split's word barely matters.** From about 19.06 (the double
   `TanhTest.firstSaturated` finds) the second form rounds to 1, so moving line 67's 22 to 20
   changed none of 2^22 draws of `[16, 22)`; moved to 16 it changed 2141980, which is

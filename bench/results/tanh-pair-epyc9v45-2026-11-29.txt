@@ -5,11 +5,13 @@
 # 22:10, success. The base is 53f341a, main after the Arm timings; the head is d1e7eb9, the
 # branch's tip at the time. d1e7eb9 has the same code under TanhBenchmark as d90f2ed, the head of
 # the EPYC 7763 and Arm pairs of the same day, which differs in comments, tests and documents
-# only. The branch's later commit e690fe8 adds a planted-fault branch to Tanh.java that is
-# constant-folded when unplanted (tanh.nonFiniteNanCanonical); this host drew once, so its pair
-# does not time e690fe8's code. The one change under TanhBenchmark between base and head is
-# Tanh.java's: lines 61-63 of s_tanh.c (an infinity or a NaN) are blends in the vector (PROOFS.md,
-# L24 (c)), where the base finished those lanes per lane with StrictMath.tanh.
+# only. The code later changed (e690fe8 adds a planted-fault branch, 2f441fc makes the NaN lanes
+# integer operations, cf6ab4f drops the vector divide for the infinities); the code of cf6ab4f is
+# timed on this host by tanh-pair-epyc9v45-2026-11-30.txt, which reads the common rows within the
+# pair's 10% (+1.0% to +7.8% by median) and the mixed rows 7% to 18% faster. The one change under
+# TanhBenchmark between base and head is Tanh.java's: lines 61-63 of s_tanh.c (an infinity or a
+# NaN) are blends in the vector (PROOFS.md, L24 (c)), where the base finished those lanes per lane
+# with StrictMath.tanh.
 #
 # What it covers. TanhBenchmark only, on one EPYC 9V45 draw (full-width AVX-512, MaxVectorSize=64,
 # UseAVX=3, so the preferred species is 512 bits and the 256-bit row runs at 256). The host is
