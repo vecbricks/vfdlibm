@@ -11,12 +11,20 @@ two NaNs with different bits in a function of two arguments (`AGENTS.md`, "Relea
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-11-30
+
 ### Added
 
 - `tanh`, ported from fdlibm's `s_tanh.c`, in the forms `tanh(x)` and `tanh(x, live)`: each lane
   equals `StrictMath.tanh` (not `Math.tanh`, which HotSpot may replace with a stub). Every lane is
-  computed in the vector, through `expm1`'s common path below 22; the infinities and NaNs are
-  `+1`, `-1` and the quieted NaN blended in, with no per-lane call and no division.
+  computed in the vector, through `expm1`'s common path below 22; the infinities and NaNs are `+1`,
+  `-1` and the quieted NaN blended in, with no per-lane call and no division. Against a scalar loop
+  of `StrictMath.tanh`, its vector arm reads 1.48x on common data and 1.27x on mixed data on the AMD
+  EPYC 7763 (AVX2, a run and its re-run), 3.08x and 2.09x on the AMD EPYC 9V45 (AVX-512, one run)
+  and 1.09x and 1.02x on an Arm Neoverse N2 (a run and its re-run), where it barely beats the loop
+  (`tanh-epyc7763-2026-11-30.txt`, `tanh-epyc9v45-2026-11-30.txt` and
+  `tanh-neoversen2-2026-11-30.txt` under `bench/results/`); the Intel Xeons have no `tanh` timing
+  yet, and the README's table says so (#195, #203).
 
 ## [0.3.1] - 2026-11-27
 
@@ -146,7 +154,8 @@ two NaNs with different bits in a function of two arguments (`AGENTS.md`, "Relea
   module `io.github.vecbricks.vfdlibm`. A client needs the incubating Vector API module
   (`--add-modules jdk.incubator.vector`) at compile time and at run time.
 
-[Unreleased]: https://github.com/vecbricks/vfdlibm/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/vecbricks/vfdlibm/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/vecbricks/vfdlibm/releases/tag/v0.3.2
 [0.3.1]: https://github.com/vecbricks/vfdlibm/releases/tag/v0.3.1
 [0.3.0]: https://github.com/vecbricks/vfdlibm/releases/tag/v0.3.0
 [0.2.0]: https://github.com/vecbricks/vfdlibm/releases/tag/v0.2.0
