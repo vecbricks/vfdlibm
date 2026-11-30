@@ -1410,10 +1410,8 @@ else its text is not the C's:
 - The lanes of `ix >= 0x7ff00000`, the infinities and the NaNs (lines 61-63), are blends in the
   vector, blended last over every other lane's value, as the C returns on them first: `+1` under
   `jx >= 0` and `-1` under `jx < 0` for the infinities, where the C computes `one/x+one` and
-  `one/x-one`, and `x | quietBit` for the NaNs. Before this change on `main` they were finished per
-  lane by `StrictMath.tanh`, as sinh finishes its own; the arm then read at the scalar loop's speed
-  on common data on an AVX2 host (`bench/results/tanh-epyc7763-2026-11-29.txt`), the pair files
-  read the speed moved with this change, and what makes the old arm slow there is open (issue 202).
+  `one/x-one`, and `x | quietBit` for the NaNs. (`sinh` finishes its own per lane with
+  `StrictMath`; the speed history of `tanh`'s arm is in `SKILLS.md` and `bench/results/`.)
   Their infinities are proven equal, with no division in the port: by R4, `one/inf` is `0` of the
   sign of `x`, and `0+one`, `-0-one` are `1` and `-1`, so the C's value is `1` for `+inf` and `-1`
   for `-inf`, which is the sign blend of the constants `1` and `-1` (`jx < 0` for an infinity is the
