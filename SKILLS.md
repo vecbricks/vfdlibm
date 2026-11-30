@@ -1617,7 +1617,10 @@ mnemonic); the other operations count the same at both widths.
   change may have moved the frame, and an unrelated edit may move it back; what the CPU does at a
   slow position is not settled. A benchmark whose data has no rare lane reads a rare branch that
   was never taken, which is what a caller without infinities or NaNs has, so the `common` rows are
-  the ones to read first.
+  the ones to read first. `dev/stack-windows/StackWindows.java` calls a kernel from stack depth 0,
+  1, 2, ... and prints the depths at which it ran slower than the median, to be run twice on a
+  core of one type; a sweep that finds nothing means nothing on a host where no kernel known to be
+  exposed has been seen to show windows.
 - **The 22 is not tight, and the split's word barely matters.** From about 19.06 (the double
   `TanhTest.firstSaturated` finds) the second form rounds to 1, so moving line 67's 22 to 20
   changed none of 2^22 draws of `[16, 22)`; moved to 16 it changed 2141980, which is
