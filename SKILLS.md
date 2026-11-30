@@ -1596,15 +1596,16 @@ mnemonic); the other operations count the same at both widths.
   and the speed moved with that change: the pair files read one pair each on the EPYC 7763
   (`tanh-pair-epyc7763-2026-11-29.txt`: the common rows 64% faster, the mixed rows within noise);
   on the Arm host (`tanh-pair-neoversen2-2026-11-29.txt`: the common rows 6% slower and the mixed
-  rows 11.6% faster; the present arm reads 1.07x of the scalar loop on common data and 1.00x on
-  mixed data, so it does not beat the scalar loop on mixed data there); on the full-width AVX-512
-  EPYC 9V45 (`tanh-pair-epyc9v45-2026-11-29.txt`: the mixed rows 15% to 17% faster, the common
-  rows under the pair's 10% either way, no direction); and again on the code that is merged
-  (`tanh-pair-final-epyc7763-2026-11-29.txt` and `tanh-pair-final-neoversen2-2026-11-29.txt`: the
-  common rows agree with the first pairs to within 0.1 points; one EPYC 7763 mixed row moved from
-  +1.1% to -5.9% by median, and from -0.2% to -0.3% by best, which is noise by the pair's rule).
-  No pair of the Xeons exists yet. What the pairs do not show is that taking the call out is the
-  cause: diagnostic runs on a branch that was never merged (issue 202 holds them, not as committed
+  rows 11.6% faster); on the full-width AVX-512 EPYC 9V45 (`tanh-pair-epyc9v45-2026-11-29.txt`:
+  the mixed rows 15% to 17% faster, the common rows under the pair's 10% either way, no
+  direction); and again on the code that is merged, whose infinities are constants and whose NaNs
+  are integer operations (`tanh-pair-epyc7763-2026-11-30.txt`: the common rows 54% faster, the
+  mixed rows 3% to 4% slower, under the pair's 10%; `tanh-pair-neoversen2-2026-11-30.txt`: the
+  common rows 4% slower and the mixed rows 14% faster; the present arm reads 1.09x of the scalar
+  loop on common data and 1.02x on mixed data there, so it barely beats the scalar loop on Arm).
+  Both files' verdicts count the software-width rows as slower, which no client runs on those
+  hosts. No pair of the Xeons exists yet. What the pairs do not show is that taking the call out
+  is the cause: diagnostic runs on a branch that was never merged (issue 202 holds them, not as committed
   results, so their figures are not quoted here) found the slow and the fast compile to be the
   same machine code, and the speed to depend on where the compiled frame sits on the stack, which
   a change of frame moves. So the change may have moved the frame, and an unrelated edit may move
