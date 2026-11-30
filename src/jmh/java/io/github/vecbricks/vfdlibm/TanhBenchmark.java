@@ -51,8 +51,8 @@ import org.openjdk.jmh.annotations.Warmup;
  * DoubleVector.SPECIES_MAX}. {@code tanh-epyc7763-2026-11-29.txt}, {@code
  * tanh-epyc9v45-2026-11-29.txt} and {@code tanh-neoversen2-2026-11-29.txt} (all under {@code
  * bench/results/}) time the arm with its non-finite lanes finished per lane; {@code
- * tanh-neoversen2-2026-11-30.txt} times this one on the Arm host, and the {@code tanh-pair-*}
- * files there compare the two.
+ * tanh-neoversen2-2026-11-30.txt} and {@code tanh-epyc9v45-2026-11-30.txt} time this one on the
+ * Arm host and the EPYC 9V45, and the {@code tanh-pair-*} files there compare the two.
  */
 @State(Scope.Thread)
 @BenchmarkMode(Mode.AverageTime)

@@ -1608,24 +1608,26 @@ mnemonic); the other operations count the same at both widths.
   each (`tanh-pair-xeon6973p-2026-11-30.txt`, `tanh-pair-xeon8573c-2026-11-30.txt`,
   `tanh-pair-epyc9v45-2026-11-30.txt`): the common rows from 6% slower to 8% faster, none counting
   by the pair's 10% (the Xeons mostly 2% to 6% slower, one row 1% faster, the EPYC 9V45 1% to 8%
-  faster), and the mixed rows 7% to 18% faster, no row slower by 10% anywhere. Earlier heads,
-  which computed the infinities with a vector divide, read the EPYC 7763's common rows 64% faster
-  (`tanh-pair-epyc7763-2026-11-29.txt`) and the Arm host's common rows 6% slower and mixed rows
-  11.6% faster (`tanh-pair-neoversen2-2026-11-29.txt`), and the EPYC 9V45's mixed rows 15% to 17%
-  faster with the common rows within the pair's 10% (`tanh-pair-epyc9v45-2026-11-29.txt`). What
-  the pairs do not show is that taking the call out is the cause: diagnostic runs on a branch that
-  was never merged (issue 202 holds them, not as committed results, so their figures are not
-  quoted here) found the slow and the fast compile to be the same machine code, and the speed to
-  depend on where the compiled frame sits on the stack, which a change of frame moves. So the
-  change may have moved the frame, and an unrelated edit may move it back; what the CPU does at a
-  slow position is not settled. A benchmark whose data has no rare lane reads a rare branch that
-  was never taken, which is what a caller without infinities or NaNs has, so the `common` rows are
-  the ones to read first. `dev/stack-windows/StackWindows.java` calls a kernel from stack depth 0,
-  1, 2, ... and reports the depths at which it ran slower than the median (its Javadoc has the
-  command, the flags and how to read it); keep the depths that are slow in two launches. No kernel
-  known to be exposed ships with it, so a flat sweep means nothing yet: the old `tanh` arm (main
-  at 53f341a, before #203) and `VFdlibm.atan2` are the candidates to sweep as `--kernel` classes
-  on the class path.
+  faster), and the mixed rows 7% to 18% faster, no row slower by 10% anywhere. On the EPYC 9V45
+  the plain run of the merged code (`tanh-epyc9v45-2026-11-30.txt`, one run) reads 3.08x of the
+  scalar loop on common data and 2.09x on mixed, where the earlier arm read 3.00x and 1.78x.
+  Earlier heads, which computed the infinities with a vector divide, read the EPYC 7763's common
+  rows 64% faster (`tanh-pair-epyc7763-2026-11-29.txt`) and the Arm host's common rows 6% slower
+  and mixed rows 11.6% faster (`tanh-pair-neoversen2-2026-11-29.txt`), and the EPYC 9V45's mixed
+  rows 15% to 17% faster with the common rows within the pair's 10%
+  (`tanh-pair-epyc9v45-2026-11-29.txt`). What the pairs do not show is that taking the call out is
+  the cause: diagnostic runs on a branch that was never merged (issue 202 holds them, not as
+  committed results, so their figures are not quoted here) found the slow and the fast compile to
+  be the same machine code, and the speed to depend on where the compiled frame sits on the stack,
+  which a change of frame moves. So the change may have moved the frame, and an unrelated edit may
+  move it back; what the CPU does at a slow position is not settled. A benchmark whose data has no
+  rare lane reads a rare branch that was never taken, which is what a caller without infinities or
+  NaNs has, so the `common` rows are the ones to read first. `dev/stack-windows/StackWindows.java`
+  calls a kernel from stack depth 0, 1, 2, ... and reports the depths at which it ran slower than
+  the median (its Javadoc has the command, the flags and how to read it); keep the depths that are
+  slow in two launches. No kernel known to be exposed ships with it, so a flat sweep means nothing
+  yet: the old `tanh` arm (main at 53f341a, before #203) and `VFdlibm.atan2` are the candidates to
+  sweep as `--kernel` classes on the class path.
 - **The 22 is not tight, and the split's word barely matters.** From about 19.06 (the double
   `TanhTest.firstSaturated` finds) the second form rounds to 1, so moving line 67's 22 to 20
   changed none of 2^22 draws of `[16, 22)`; moved to 16 it changed 2141980, which is
