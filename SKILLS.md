@@ -1619,8 +1619,10 @@ mnemonic); the other operations count the same at both widths.
   was never taken, which is what a caller without infinities or NaNs has, so the `common` rows are
   the ones to read first. `dev/stack-windows/StackWindows.java` calls a kernel from stack depth 0,
   1, 2, ... and reports the depths at which it ran slower than the median (its Javadoc has the
-  command, the flags and how to read it); keep the depths that are slow in two launches, and treat
-  a flat sweep as meaning nothing unless a kernel known to be exposed on that host showed windows.
+  command, the flags and how to read it); keep the depths that are slow in two launches. No kernel
+  known to be exposed ships with it, so a flat sweep means nothing yet: the old `tanh` arm (main
+  at 53f341a, before #203) and `VFdlibm.atan2` are the candidates to sweep as `--kernel` classes
+  on the class path.
 - **The 22 is not tight, and the split's word barely matters.** From about 19.06 (the double
   `TanhTest.firstSaturated` finds) the second form rounds to 1, so moving line 67's 22 to 20
   changed none of 2^22 draws of `[16, 22)`; moved to 16 it changed 2141980, which is

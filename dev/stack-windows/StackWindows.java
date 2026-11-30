@@ -47,9 +47,10 @@ import jdk.incubator.vector.VectorSpecies;
  *   <li>{@code --threshold}: the ratio to the median (default 1.25);
  *   <li>{@code -v}: print every depth; {@code --self-test}: check the band logic on synthetic
  *       sweeps and exit;
- *   <li>{@code --phases}: for {@code perf stat -I 250} on one core, time the slowest depth and
- *       the depth nearest the median for three seconds each, twice, with a quiet second between,
- *       so that counter intervals tell the phases apart.
+ *   <li>{@code --phases}: for {@code perf stat -I 250} on one core, time the middle of the widest
+ *       slow band and the depth nearest the median for three seconds each, twice, with 1.5 quiet
+ *       seconds between, so that counter intervals tell the phases apart; it stops when the sweep
+ *       has no band.
  * </ul>
  *
  * <p>The built-in {@code spill} kernel is not a known exposed kernel: whether any kernel shows
@@ -60,10 +61,13 @@ import jdk.incubator.vector.VectorSpecies;
  * (hsdis, {@code SKILLS.md}, "The assembly check") or its allocation ({@code -prof gc}) before
  * reading a flat sweep. The median is the baseline, so a kernel slow at more than half of the
  * depths reads as flat: the output also gives the minimum and the maximum. Each depth moves the
- * stack by the size of one interpreter frame of {@code descend}, which a JDK build fixes (a
- * multiple of 16 bytes), so the sweep samples only the stack offsets that step reaches, modulo a
- * line or a page; a window between them is not seen, and another JDK build or {@code -Xss} does not
- * change that step.
+ * stack by the size of one interpreter frame of {@code descend}, a multiple of 16 bytes that is
+ * the same at every depth of one launch and may differ between JDK builds, so the sweep samples
+ * only the stack offsets that step reaches, modulo a line or a page; a window between them is not
+ * seen, and band positions of two builds with different steps are not comparable. Run it once with
+ * {@code -Xlog:gc} to see that the kernel does not allocate (that it did not box). No kernel known
+ * to be exposed ships with the tool; {@code --kernel} takes any {@code Runnable} on the class path,
+ * so a candidate such as an arm of vfdlibm's own ports can be swept.
  */
 public final class StackWindows {
   private static final int N = 1024;
@@ -330,11 +334,14 @@ public final class StackWindows {
         default -> throw new IllegalArgumentException("unknown option " + args[i]);
       }
     }
-    if (passes < 1 || depths < 0 || reps < 1 || (bits != 128 && bits != 256 && bits != 512)) {
-      throw new IllegalArgumentException("need --passes >= 1, --depths >= 0, --reps >= 1 and"
+    boolean builtIn = name.equals("spill") || name.equals("control");
+    if (passes < 2 || depths < 0 || reps < 1
+        || (builtIn && bits != 128 && bits != 256 && bits != 512)) {
+      throw new IllegalArgumentException("need --passes >= 2 (the minimum over passes hides the"
+          + " first depths' warm-up), --depths >= 0, --reps >= 1 and, for the built-in kernels,"
           + " --bits 128, 256 or 512");
     }
-    if (bits > VectorShape.preferredShape().vectorBitSize()) {
+    if (builtIn && bits > VectorShape.preferredShape().vectorBitSize()) {
       System.out.println("WARNING: --bits " + bits + " is wider than this host's preferred vector ("
           + VectorShape.preferredShape().vectorBitSize() + " bits): the kernel may box or run in"
           + " software, and a sweep of it says little.");
@@ -385,18 +392,26 @@ public final class StackWindows {
       System.exit(2);
     }
     if (phases) {
-      // For `perf stat -I`: the slowest depth, then a depth near the median, each run for about
-      // three seconds with a quiet second between, so the counter intervals tell the phases apart.
-      int slowest = 0;
+      // For `perf stat -I`: the middle of the widest slow band, then the depth nearest the median,
+      // each run for about three seconds with a quiet second and a half between, so the counter
+      // intervals tell the phases apart.
       int fast = 0;
       double[] byTime = ns.clone();
       java.util.Arrays.sort(byTime);
       double med = byTime[byTime.length / 2];
-      for (int d = 0; d <= depths; d++) {
-        if (ns[d] > ns[slowest]) {
-          slowest = d;
+      int[] widest = null;
+      for (int[] band : bands(ns, threshold)) {
+        if (widest == null || band[1] - band[0] > widest[1] - widest[0]) {
+          widest = band;
         }
       }
+      if (widest == null) {
+        System.out.println("phases: the sweep has no slow band (min "
+            + (long) byTime[0] + ", median " + (long) med + ", max "
+            + (long) byTime[byTime.length - 1] + " ns); nothing to compare.");
+        return;
+      }
+      int slowest = (widest[0] + widest[1]) / 2;
       for (int d = 0; d <= depths; d++) {
         if (Math.abs(ns[d] - med) < Math.abs(ns[fast] - med)) {
           fast = d;
