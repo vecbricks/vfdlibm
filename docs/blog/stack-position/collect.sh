@@ -39,10 +39,10 @@ for off in 0 8; do
     f=$out/frame-position-sweep-off$off-launch$launch.txt
     ok=0
     for try in 1 2 3 4 5 6 7 8 9 10; do
-      taskset -c "$cpu" "$tmp/off$off" > "$tmp/sweep.out" 2>/dev/null
-      if grep -q '^# array address modulo 32 in this launch: 16$' "$tmp/sweep.out"; then ok=1; break; fi
+      if taskset -c "$cpu" "$tmp/off$off" > "$tmp/sweep.out" 2>/dev/null \
+          && grep -q '^# array address modulo 32 in this launch: 16$' "$tmp/sweep.out"; then ok=1; break; fi
     done
-    if [ "$ok" != 1 ]; then echo "collect.sh: no launch had the array at 16 modulo 32 in 10 tries" >&2; exit 1; fi
+    if [ "$ok" != 1 ]; then echo "collect.sh: no run of the sweep (taskset -c $cpu) had the array at 16 modulo 32 in 10 tries, or it failed" >&2; exit 1; fi
     { header "frame-position.c, slots at array offset $off, launch $launch of 2 (launch tries: $try)"
       cat "$tmp/sweep.out"
       echo "# load average at the end: $(cut -d' ' -f1-3 /proc/loadavg)"; } > "$f"

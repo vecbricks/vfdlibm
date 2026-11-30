@@ -103,7 +103,9 @@ Most positions run at the same speed. But when the 768-byte array starts late en
 that it reaches into the next one (the sweep samples every 32 bytes: the array fits at page offset 3,312 and reaches into the
 next page at 3,344), the function is slower, by up to 17%. That held in two launches of each of two variants of the program.
 
-The CPU can say what happens in this kernel, because it counts. These numbers are from one Zen 5
+The CPU can say what happens in this kernel, because it counts. (These C-kernel numbers are
+diagnostics of one laptop core, kept under this post's own data directory; they are not
+performance claims about vfdlibm, whose results files are the hosted runs.) These numbers are from one Zen 5
 core of my laptop; the EPYC 7763 that showed the problem is a Zen 3 core, and I measured nothing
 on it but the benchmarks. The same kernel at a fast and at a slow position:
 
@@ -123,12 +125,9 @@ That is a candidate for the JVM's behaviour too, with the caveat that I showed i
 core. A compiled kernel with many live vectors
 saves some of them in its stack frame, and which slot lands across a page depends on where the
 frame sits. A change in how C2 aligns those slots
-([JDK-8370473](https://bugs.openjdk.org/browse/JDK-8370473), fixed in JDK 26) is public and may be
-related.
+([JDK-8370473](https://bugs.openjdk.org/browse/JDK-8370473)) is public and may be related.
 
-<!-- owner: I could not open the JDK-8370473 page myself (it answered 403); its fix version, JDK
-     26, and that it is not in the JDK 25 updates, are from a note you pasted. Please check them
-     there before publishing. -->
+<!-- owner: I could not open the JDK-8370473 page myself (it answered 403); its fix version, JDK 26, and that it is not in the JDK 25 updates, are from a note you pasted, so the prose names only the bug. Please check the version there and, if you want it in the text, add "fixed in JDK 26" next to the link, then delete this note. -->
 
 But "plausible" is all it is, and I want to say what the C kernel does *not* show:
 
@@ -172,13 +171,15 @@ On the host that showed the problem the common-data rows are 54.6% faster ("fast
 time over the new, less one, so 35% less time). By the pair's own rule, a change counts when both
 the median and the best of its five rounds move by 10% or more, and three of the ten changes in
 the figure do: the EPYC 7763's common rows, and the mixed rows of the EPYC 9V45 (+15.7%) and the
-Arm host (+14.1%). The other seven are under 10%, so I would not read a direction into any one of
-them. What I do notice is the same sign on several CPUs: mixed data is up on all four hosts but
+Arm host (+14.1%). The other seven do not reach 10% by both the median and the best round (the Xeon 8573C's mixed
+row passes by the median alone, +10.9% against +8.0%), so I would not read a direction into any
+one of them. What I do notice is the same sign on several CPUs: mixed data is up on all four hosts but
 the EPYC 7763, and common data is down by 4% to 6% on the two Xeons and the Arm host, which fits
 the head always computing the blends where the old code skipped a branch. The same pair files have
-rows that cross the rule the wrong way, for widths the hardware lacks: the 512-bit rows on the
-EPYC 7763 and the 256-bit rows on the Arm host run in software, read 11% to 14% slower, and made
-those two runs end in a failed verdict. No client runs those widths on those hosts.
+rows that cross the rule the wrong way, for the widths above the hardware's, which run in software: the 512-bit rows on the EPYC 7763 read
+13% to 14% slower, and the Arm host's 256-bit rows 11% to 13% slower (its 512-bit rows 9%, just
+under the rule); those two runs ended in a failed verdict. No client runs those widths on those
+hosts.
 
 The speed-up goes with removing the branch; I have not shown that the branch was the cause, or
 that the new code is safe from a later change to its frame that could bring the slowdown back.
@@ -189,9 +190,11 @@ The first version I measured, with the vector divide, was faster still on the EP
 
 [![The EPYC 7763's change in time for the first form of the fix, 64.2% faster on common data and 1.1% faster on mixed, and for the form that shipped, 54.6% faster and 3.2% slower.](img/price.svg)](img/price.svg)
 
-About ten points of the gain are gone in the shipped form, and the files do not say which of its
-changes cost them. I expected removing the divide to help, and it did not bring them back. I took
-the ten points: the result no longer depends on what a CPU does with a NaN's payload.
+About ten points of the gain are gone in the shipped form, which changed three things at once: the
+divide became constants for the infinities, and the NaN lanes became integer operations. The files
+do not say which change cost them, and I expected dropping the divide to help, not to cost. I took
+the ten points with the whole set, for a result that no longer depends on what a CPU does with a
+NaN's payload.
 
 ## What I would do
 

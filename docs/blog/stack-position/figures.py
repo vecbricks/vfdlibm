@@ -398,8 +398,8 @@ def fig_price():
     y = f.caption(y, "tanh-pair-epyc7763-2026-11-29.txt (the first form, the code of an early commit) and "
                      "tanh-pair-epyc7763-2026-11-30.txt (the merged code); orange is common data, light "
                      "orange mixed data. About ten points of the first form's common-data gain are gone in "
-                     "the shipped form, which no longer lets the CPU produce the NaN; the files do not say "
-                     "which of its changes cost them.")
+                     "the shipped form, which changed the infinities (constants for the divide) and the NaN "
+                     "lanes (integer operations) together; the files do not say which change cost them.")
     f.write(y)
 
 
