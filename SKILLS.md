@@ -1610,18 +1610,18 @@ mnemonic); the other operations count the same at both widths.
   by the pair's 10% (the Xeons mostly 2% to 6% slower, one row 1% faster, the EPYC 9V45 1% to 8%
   faster), and the mixed rows 7% to 18% faster, no row slower by 10% anywhere. On the EPYC 7763
   the merged code reads 1.48x of the scalar loop on common data and 1.27x on mixed
-  (`tanh-epyc7763-2026-11-30.txt`, a run and its re-run agreeing within 0.3%), where the earlier
-  arm read 0.95x to 0.96x and 1.32x to 1.34x: the pair file is the evidence for the change (common
-  +54.6%, mixed -3.2%). On the EPYC 9V45 the plain run of the merged code
-  (`tanh-epyc9v45-2026-11-30.txt`, one run) reads 3.08x of the scalar loop on common data and
-  2.09x on mixed; it is another draw of the host than the earlier arm's 3.00x and 1.78x, so the
-  pair file above is the evidence for what the change did there. Earlier heads, which computed the
-  infinities with a vector divide, read the EPYC 7763's common rows 64% faster
-  (`tanh-pair-epyc7763-2026-11-29.txt`) and the Arm host's common rows 6% slower and mixed rows
-  11.6% faster (`tanh-pair-neoversen2-2026-11-29.txt`), and the EPYC 9V45's mixed rows 15% to 17%
-  faster with the common rows within the pair's 10% (`tanh-pair-epyc9v45-2026-11-29.txt`). What
-  the pairs do not show is that taking the call out is the cause: diagnostic runs on a branch that
-  was never merged (issue 202 holds them, not as committed results, so their figures are not
+  (`tanh-epyc7763-2026-11-30.txt`, a run and its re-run, `finishPreferred` agreeing within 0.3%
+  and the widest row within 1.1%), where the earlier arm read 0.95x to 0.96x and 1.32x to 1.34x:
+  the pair file is the evidence for the change (common +54.6%, mixed -3.2%). On the EPYC 9V45 the
+  plain run of the merged code (`tanh-epyc9v45-2026-11-30.txt`, one run) reads 3.08x of the scalar
+  loop on common data and 2.09x on mixed; it is another draw of the host than the earlier arm's
+  3.00x and 1.78x, so the pair file above is the evidence for what the change did there. Earlier
+  heads, which computed the infinities with a vector divide, read the EPYC 7763's common rows 64%
+  faster (`tanh-pair-epyc7763-2026-11-29.txt`) and the Arm host's common rows 6% slower and mixed
+  rows 11.6% faster (`tanh-pair-neoversen2-2026-11-29.txt`), and the EPYC 9V45's mixed rows 15% to
+  17% faster with the common rows within the pair's 10% (`tanh-pair-epyc9v45-2026-11-29.txt`).
+  What the pairs do not show is that taking the call out is the cause: diagnostic runs on a branch
+  that was never merged (issue 202 holds them, not as committed results, so their figures are not
   quoted here) found the slow and the fast compile to be the same machine code, and the speed to
   depend on where the compiled frame sits on the stack, which a change of frame moves. So the
   change may have moved the frame, and an unrelated edit may move it back; what the CPU does at a
