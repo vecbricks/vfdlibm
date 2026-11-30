@@ -1606,9 +1606,9 @@ mnemonic); the other operations count the same at both widths.
   Both files' verdicts count the software-width rows as slower, which no client runs on those
   hosts. No pair of the Xeons exists yet. What the pairs do not show is that taking the call out
   is the cause: diagnostic runs on a branch that was never merged (issue 202 holds them, not as
-  committed results, so their figures are not quoted here) found the slow and the fast compile to be the
-  same machine code, and the speed to depend on where the compiled frame sits on the stack, which
-  a change of frame moves. So the change may have moved the frame, and an unrelated edit may move
+  committed results, so their figures are not quoted here) found the slow and the fast compile to
+  be the same machine code, and the speed to depend on where the compiled frame sits on the stack,
+  which a change of frame moves. So the change may have moved the frame, and an unrelated edit may move
   it back; what the CPU does at a slow position is not settled. A benchmark whose data has no rare
   lane reads a rare branch that was never taken, which is what a caller without infinities or NaNs
   has, so the `common` rows are the ones to read first.
