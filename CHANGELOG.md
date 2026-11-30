@@ -20,10 +20,11 @@ two NaNs with different bits in a function of two arguments (`AGENTS.md`, "Relea
   computed in the vector, through `expm1`'s common path below 22; the infinities and NaNs are `+1`,
   `-1` and the quieted NaN blended in, with no per-lane call and no division. Against a scalar loop
   of `StrictMath.tanh`, its vector arm reads 1.48x on common data and 1.27x on mixed data on the AMD
-  EPYC 7763 (AVX2, `bench/results/tanh-epyc7763-2026-11-30.txt`), 3.08x and 2.09x on the AMD EPYC
-  9V45 (AVX-512, `tanh-epyc9v45-2026-11-30.txt`) and 1.09x and 1.02x on an Arm Neoverse N2
-  (`tanh-neoversen2-2026-11-30.txt`), where it barely beats the loop; the Intel Xeons have no `tanh`
-  timing yet, and the README's table says so (#195, #203).
+  EPYC 7763 (AVX2, a run and its re-run), 3.08x and 2.09x on the AMD EPYC 9V45 (AVX-512, one run)
+  and 1.09x and 1.02x on an Arm Neoverse N2 (a run and its re-run), where it barely beats the loop
+  (`tanh-epyc7763-2026-11-30.txt`, `tanh-epyc9v45-2026-11-30.txt` and
+  `tanh-neoversen2-2026-11-30.txt` under `bench/results/`); the Intel Xeons have no `tanh` timing
+  yet, and the README's table says so (#195, #203).
 
 ## [0.3.1] - 2026-11-27
 
