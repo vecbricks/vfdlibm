@@ -498,7 +498,8 @@ class TanhTest {
    * The oracle fact the NaN lanes rest on (L24 (c)): {@code StrictMath.tanh} of a NaN is its bits
    * with the quiet bit set. It is checked on a sample, not on every NaN (there are about 2^53):
    * the NaN patterns of {@link #nonFinitePatterns()}, quiet and signalling, of both signs, with
-   * several payloads, and 20,000 random payloads of both signs.
+   * several payloads, and up to 20,000 random payloads of both signs (a draw with a zero payload is
+   * skipped, since that is an infinity).
    */
   @Test
   void strictMathQuietsEveryNaN() {

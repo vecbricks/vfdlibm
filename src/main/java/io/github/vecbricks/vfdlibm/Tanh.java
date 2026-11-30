@@ -183,8 +183,8 @@ final class Tanh {
     // is +1 or -1 by its sign (R4: one/inf is 0 of the sign of x, and 0+one, -0-one are 1 and -1),
     // so no divide, add or subtract is done. A NaN lane is not computed by floating point at all:
     // its result is x's bits with the quiet bit set, by integer operations, which is the NaN that
-    // StrictMath.tanh returns (TanhTest.strictMathQuietsEveryNaN checks it), so what a vector unit
-    // does with a NaN's payload and sign never matters.
+    // StrictMath.tanh returns (TanhTest.strictMathQuietsEveryNaN observes it on a sample), so what
+    // a vector unit does with a NaN's payload and sign never matters.
     VectorMask<Double> nonFinite = ix.compare(VectorOperators.GE, HX_NON_FINITE).cast(species);
     DoubleVector special = DoubleVector.broadcast(species, ONE)
         .blend(DROPPING_NON_FINITE_SIGN ? DoubleVector.broadcast(species, ONE)
