@@ -1801,8 +1801,8 @@ mnemonic); the other operations count the same at both widths.
   preferred species on common data).
   The public entry `VFdlibm.atan2` has rows of its own since issue 205 (`public256`,
   `publicPreferred` and `publicMax`). The unpaired runs read it 1.0% to 3.4% above the guarded arm
-  at 256 bits on the EPYC 7763 (`bench/results/atan2-epyc7763-2026-11-30.txt`), and about 1% above
-  it on the Arm host (`atan2-neoversen2-2026-11-30.txt`), within those runs' own spread (only 6 of
+  at 256 bits on the EPYC 7763 (`bench/results/atan2-epyc7763-2026-11-30.txt`), and 0.9% to 1.0%
+  above it on common data at 128 bits, the preferred species, on the Arm host (`atan2-neoversen2-2026-11-30.txt`), within those runs' own spread (only 6 of
   the EPYC file's 18 rows agree within 1% between its two runs). A pair on the EPYC 7763, the
   entry against the arm on the same rows, alternating (`atan2-pair-epyc7763-2026-12-01.txt`),
   reads no direction: no row is slower by 10% or more by both median and best, and the medians sit
