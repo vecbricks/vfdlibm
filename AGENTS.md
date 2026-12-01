@@ -158,8 +158,8 @@ port teaches.
   headline. Never relax a host's CPU check (`SKILLS.md`, "Where headline numbers come from").
   `HARDWARE.md` lists the hosts with their flags, JVM settings and datapath ratios. A fifth
   host, GitHub's Arm runner (`neoversen2`, an Arm Neoverse N2), has allocation readings and, since
-  29 November 2026, timings of `exp`, `hypot` and `tanh` (128-bit vectors, a run and its re-run);
-  it is not one of the four hosts headline numbers come from.
+  29 November 2026, timings of `exp`, `hypot`, `tanh` and `atan2` (128-bit vectors, a run and its
+  re-run); it is not one of the four hosts headline numbers come from.
 - A change meant to be faster or simpler at no cost is measured as a pair: `bench/pair.sh`
   runs the benchmarks on the base and on the head in alternating rounds on one machine and
   compares medians and bests per row, failing a row slower by both past the threshold. On a
