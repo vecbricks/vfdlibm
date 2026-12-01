@@ -242,7 +242,8 @@ and every lane in the vector, the infinities and NaNs blended in (PROOFS.md, L24
   `Atan2Benchmark` three for `atan2` (the blended and the guarded arm and the public entry
   `VFdlibm.atan2`, over two arrays; `atan2-epyc7763-2026-11-30.txt` and
   `atan2-neoversen2-2026-11-30.txt` read the public entry up to about 3.4% above the guarded arm
-  at 256 bits on the EPYC 7763 and about 1% above it on Arm, not separated from noise) and `HypotBenchmark` one for `hypot`
+  at 256 bits on the EPYC 7763 and about 1% above it on Arm; the pair
+  `atan2-pair-epyc7763-2026-12-01.txt` reads no direction) and `HypotBenchmark` one for `hypot`
   (over two arrays; its rows are `blended*` now, and the files below name the older code's
   `finish*` rows; `hypot-epyc7763-2026-11-23.txt` reads it before
   #174 ordered its arguments, a run and its re-run: no direction against the scalar loop at the

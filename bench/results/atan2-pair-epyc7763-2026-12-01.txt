@@ -1,0 +1,403 @@
+# Atan2Benchmark.public, the public entry against the guarded arm, EPYC 7763, 1 December 2026, 2d2fd37 against 56b0835
+#
+# What this is. A pair (bench/pair.sh) of the public entry VFdlibm.atan2 against the guarded arm
+# it runs, dispatched with bench/dispatch-bench.sh --host epyc7763 --base atan2-pair-base
+# atan2-public-rows 'Atan2Benchmark.public', run 46538335045, started 00:12 UTC on 1 December 2026
+# and ending in "success": no row is slower by 10% or more by both the median and the best. The
+# base is 56b0835 (the branch atan2-pair-base, not for merging) and the head is 2d2fd37
+# (atan2-public-rows, the head of pull request 218 at that time); the two differ in
+# Atan2Benchmark.java only: on the base the three rows public256, publicPreferred and publicMax
+# call Atan2.atan2Guarded, the body of the guarded rows, and on the head they call VFdlibm.atan2.
+# So each row of the pair is the arm on the base and the entry on the head, alternating on one
+# machine, which the unpaired runs of atan2-epyc7763-2026-11-30.txt could not do. The first
+# dispatch of this pair (46532952257) failed its CPU check on an AMD EPYC 9V74 and ran nothing;
+# this is the retry that drew the EPYC 7763.
+#
+# What it covers. Atan2Benchmark's public rows on one EPYC 7763 draw (AVX2, MaxVectorSize=32): the
+# preferred species and SPECIES_MAX are both 256 bits here, so the three rows are three methods of
+# one width. It says nothing of Arm, the Xeons or the EPYC 9V45, and nothing of the laptop's
+# earlier reading of about twice the arm, which no host has shown. The A/A pair of the same code
+# on the same host and day, atan2-pair-aa-epyc7763-2026-11-30.txt, gives the machine's own spread
+# to read this against.
+#
+# Reading, by the pair's medians and bests (a row counts only when both agree; + is the entry
+# faster than the arm, - slower):
+# - No row is slower by 10% or more by both. The widest change is 7.4% by median (publicMax on
+#   common data) and 2.4% by best (publicPreferred on mixed data).
+# - The medians of the entry against the arm: public256 +1.9% (common) and +0.8% (mixed);
+#   publicPreferred -0.4% (common) and +0.7% (mixed); publicMax +7.4% (common) and -0.1% (mixed).
+#   The bests: public256 -0.5% and -2.2%; publicPreferred +0.3% and -2.4%; publicMax +0.5% and
+#   -0.1%. The median and the best disagree in sign on four of the six rows, so no row has a
+#   direction by the pair's rule except publicMax: on mixed data both read the entry slower, by
+#   0.1%, and on common data both read it faster (+7.4% and +0.5%, next).
+# - publicMax on common data is the unstable row: its median reads +7.4% while its best reads
+#   +0.5% (the minimum of the base 9,497.8 ns/op, of the head 9,452.1), and its average over the
+#   base's 50 iterations is 10,739 against 10,265 at the head, which is the row that moved up to
+#   17% between the two runs of atan2-epyc7763-2026-11-30.txt and by 13.3% by best in the A/A. Its
+#   7.4% is not read as a gain of the entry.
+# - Allocation: 0.032 to 0.036 B/op on every row of the head, so nothing boxes.
+# - So on this host the entry costs the pair nothing it can see: no row has a direction by both
+#   median and best, five of six medians sit within 2% of the arm's, and the earlier unpaired
+#   reading of public256 at 1.0% to 3.4% above the guarded arm (atan2-epyc7763-2026-11-30.txt) is
+#   not reproduced: the pair reads that row +1.9% and +0.8% by median and -0.5% and -2.2% by best.
+#   A cost of a few percent would not show in this spread (the A/A reads up to 2.7% by median on a
+#   row), and the pair's rule resolves a change of about 10%.
+#
+#
+# The base, 56b0835: minimum, average and maximum of its 50 measured iterations.
+# Row                             inputs          min          avg          max   (ns/op)
+# Atan2Benchmark.public256        common       8892.2       9234.3       9748.6
+# Atan2Benchmark.public256        mixed        9392.8       9698.9      10097.6
+# Atan2Benchmark.publicMax        common       9497.8      10739.1      11154.4
+# Atan2Benchmark.publicMax        mixed        9608.9       9678.5       9734.4
+# Atan2Benchmark.publicPreferred  common       8872.3       9115.4       9326.6
+# Atan2Benchmark.publicPreferred  mixed        9365.2      10012.6      12907.0
+#
+# The head, 2d2fd37: minimum, average and maximum of its 50 measured iterations.
+# Row                             inputs          min          avg          max   (ns/op)
+# Atan2Benchmark.public256        common       8935.9       9167.9       9374.3
+# Atan2Benchmark.public256        mixed        9606.2       9679.8       9812.4
+# Atan2Benchmark.publicMax        common       9452.1      10265.4      11068.3
+# Atan2Benchmark.publicMax        mixed        9620.3       9689.0       9789.9
+# Atan2Benchmark.publicPreferred  common       8849.6       9122.7       9312.0
+# Atan2Benchmark.publicPreferred  mixed        9591.5       9677.8       9785.9
+#
+# bench/pair.sh's results file follows.
+#
+# Pair: Atan2Benchmark.public, base against head, 2026-12-01 00:12 UTC
+#
+# Host:        epyc7763
+# Base:        56b0835bf53389c71cf8bf096f0f7da5fd597fe3 ([VFDLIBM-205] Pair base: the public rows of Atan2Benchmark call )
+# Head:        2d2fd378b3e2972435f0a46773a81078623e4a9c ([VFDLIBM-205] Say what the atan2 files read: a gap of up to 3.4%)
+# Run:         https://github.com/vecbricks/vfdlibm/actions/runs/46538335045
+# JDK:         OpenJDK 64-Bit Server VM Zulu25.38+201-CA (build 25.0.5.1+2-LTS, mixed mode, sharing)
+# CPU:         AMD EPYC 7763 64-Core Processor
+# AVX-512:     avx512f=no avx512dq=no
+# CPU flags:   avx avx2
+# Vector:      MaxVectorSize=32 UseAVX=2
+# Datapath:    46.3 / 92.5 / 92.4 lane-ops/ns at 128 / 256 / 512 bits; 256:128 = 2.00 (control), 512:256 = 1.00
+#              (bench/datapath.sh, at the machine's own JVM flags)
+# Kernel:      7.0.0-1020-azure
+# Load:        0.62 0.22 0.09 at start, 1.27 1.29 1.15 at end (4 cores)
+# JMH:         -f 2 -wi 3 -w 2s -i 5 -r 2s -prof gc
+#              -jvmArgsAppend "-XX:CompileCommand=inline,io.github.vecbricks.vfdlibm.*::*"
+# Pair:        5 of at most 5 rounds, base first in odd rounds (3 base first, 2 head first);
+#              threshold 10%, early stop within 3% after three rounds
+# Command:     bench/pair.sh --base '56b0835bf53389c71cf8bf096f0f7da5fd597fe3' --rounds 5 --threshold 10 --within 3 --jmh '-f 2 -wi 3 -w 2s -i 5 -r 2s -prof gc' --host 'epyc7763' 'Atan2Benchmark.public'
+#
+# Comparison (bench/pair.py): + is faster, - slower; median of the rounds' scores and
+# best measured iteration of any round, head against base.
+#
+ median    best      base med      head med  unit    head B/op  row
+  -0.4%   +0.3%        9061.6        9097.1  ns/op       0.032  Atan2Benchmark.publicPreferred inputs=common [avgt]
+  -0.1%   -0.1%        9670.6        9683.5  ns/op       0.034  Atan2Benchmark.publicMax inputs=mixed [avgt]
+  +0.7%   -2.4%        9741.3        9670.3  ns/op       0.034  Atan2Benchmark.publicPreferred inputs=mixed [avgt]
+  +0.8%   -2.2%        9745.4        9665.5  ns/op       0.034  Atan2Benchmark.public256 inputs=mixed [avgt]
+  +1.9%   -0.5%        9279.5        9103.6  ns/op       0.032  Atan2Benchmark.public256 inputs=common [avgt]
+  +7.4%   +0.5%       11027.7       10269.3  ns/op       0.036  Atan2Benchmark.publicMax inputs=common [avgt]
+
+6 rows, 0 slower and 0 faster by 10% or more by both the median and the best, of 5 base and 5 head rounds; the widest change either way is 7.4% by median and 2.4% by best
+
+# Load at the start of each side:
+#   round 1 base: load 1.37 0.42 0.15 at start
+#   round 1 head: load 1.23 0.85 0.38 at start
+#   round 2 head: load 1.24 1.06 0.57 at start
+#   round 2 base: load 1.32 1.21 0.73 at start
+#   round 3 base: load 1.35 1.26 0.85 at start
+#   round 3 head: load 1.20 1.26 0.94 at start
+#   round 4 head: load 1.14 1.23 1.00 at start
+#   round 4 base: load 1.21 1.25 1.05 at start
+#   round 5 base: load 1.20 1.23 1.08 at start
+#   round 5 head: load 1.15 1.24 1.11 at start
+#
+# Each round's JMH summary table follows; the out directory has the JSON and full logs.
+
+# round 1, base
+Benchmark                                          (inputs)  Mode  Cnt      Score     Error   Units
+Atan2Benchmark.public256                             common  avgt   10   9141.193 +/- 373.777   ns/op
+Atan2Benchmark.public256:gc.alloc.rate               common  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.public256:gc.alloc.rate.norm          common  avgt   10      0.032 +/-   0.001    B/op
+Atan2Benchmark.public256:gc.count                    common  avgt   10        ~ 0            counts
+Atan2Benchmark.public256                              mixed  avgt   10   9745.402 +/-  42.497   ns/op
+Atan2Benchmark.public256:gc.alloc.rate                mixed  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.public256:gc.alloc.rate.norm           mixed  avgt   10      0.034 +/-   0.001    B/op
+Atan2Benchmark.public256:gc.count                     mixed  avgt   10        ~ 0            counts
+Atan2Benchmark.publicMax                             common  avgt   10  11027.664 +/-  78.939   ns/op
+Atan2Benchmark.publicMax:gc.alloc.rate               common  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicMax:gc.alloc.rate.norm          common  avgt   10      0.039 +/-   0.001    B/op
+Atan2Benchmark.publicMax:gc.count                    common  avgt   10        ~ 0            counts
+Atan2Benchmark.publicMax                              mixed  avgt   10   9695.341 +/-  12.163   ns/op
+Atan2Benchmark.publicMax:gc.alloc.rate                mixed  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicMax:gc.alloc.rate.norm           mixed  avgt   10      0.034 +/-   0.001    B/op
+Atan2Benchmark.publicMax:gc.count                     mixed  avgt   10        ~ 0            counts
+Atan2Benchmark.publicPreferred                       common  avgt   10   9024.285 +/-  77.418   ns/op
+Atan2Benchmark.publicPreferred:gc.alloc.rate         common  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicPreferred:gc.alloc.rate.norm    common  avgt   10      0.032 +/-   0.001    B/op
+Atan2Benchmark.publicPreferred:gc.count              common  avgt   10        ~ 0            counts
+Atan2Benchmark.publicPreferred                        mixed  avgt   10   9561.968 +/- 292.469   ns/op
+Atan2Benchmark.publicPreferred:gc.alloc.rate          mixed  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicPreferred:gc.alloc.rate.norm     mixed  avgt   10      0.033 +/-   0.001    B/op
+Atan2Benchmark.publicPreferred:gc.count               mixed  avgt   10        ~ 0            counts
+
+Benchmark result is saved to /home/runner/work/vfdlibm/vfdlibm/pair/base-1.json
+
+# round 1, head
+Benchmark                                          (inputs)  Mode  Cnt     Score     Error   Units
+Atan2Benchmark.public256                             common  avgt   10  9321.037 +/-  63.046   ns/op
+Atan2Benchmark.public256:gc.alloc.rate               common  avgt   10     0.003 +/-   0.001  MB/sec
+Atan2Benchmark.public256:gc.alloc.rate.norm          common  avgt   10     0.033 +/-   0.001    B/op
+Atan2Benchmark.public256:gc.count                    common  avgt   10       ~ 0            counts
+Atan2Benchmark.public256                              mixed  avgt   10  9659.741 +/-  70.255   ns/op
+Atan2Benchmark.public256:gc.alloc.rate                mixed  avgt   10     0.003 +/-   0.001  MB/sec
+Atan2Benchmark.public256:gc.alloc.rate.norm           mixed  avgt   10     0.034 +/-   0.001    B/op
+Atan2Benchmark.public256:gc.count                     mixed  avgt   10       ~ 0            counts
+Atan2Benchmark.publicMax                             common  avgt   10  9542.163 +/-  70.809   ns/op
+Atan2Benchmark.publicMax:gc.alloc.rate               common  avgt   10     0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicMax:gc.alloc.rate.norm          common  avgt   10     0.033 +/-   0.001    B/op
+Atan2Benchmark.publicMax:gc.count                    common  avgt   10       ~ 0            counts
+Atan2Benchmark.publicMax                              mixed  avgt   10  9672.648 +/-  42.791   ns/op
+Atan2Benchmark.publicMax:gc.alloc.rate                mixed  avgt   10     0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicMax:gc.alloc.rate.norm           mixed  avgt   10     0.034 +/-   0.001    B/op
+Atan2Benchmark.publicMax:gc.count                     mixed  avgt   10       ~ 0            counts
+Atan2Benchmark.publicPreferred                       common  avgt   10  9057.025 +/- 312.751   ns/op
+Atan2Benchmark.publicPreferred:gc.alloc.rate         common  avgt   10     0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicPreferred:gc.alloc.rate.norm    common  avgt   10     0.032 +/-   0.001    B/op
+Atan2Benchmark.publicPreferred:gc.count              common  avgt   10       ~ 0            counts
+Atan2Benchmark.publicPreferred                        mixed  avgt   10  9634.060 +/-  48.192   ns/op
+Atan2Benchmark.publicPreferred:gc.alloc.rate          mixed  avgt   10     0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicPreferred:gc.alloc.rate.norm     mixed  avgt   10     0.034 +/-   0.001    B/op
+Atan2Benchmark.publicPreferred:gc.count               mixed  avgt   10       ~ 0            counts
+
+Benchmark result is saved to /home/runner/work/vfdlibm/vfdlibm/pair/head-1.json
+
+# round 2, base
+Benchmark                                          (inputs)  Mode  Cnt      Score     Error   Units
+Atan2Benchmark.public256                             common  avgt   10   9279.469 +/-  54.131   ns/op
+Atan2Benchmark.public256:gc.alloc.rate               common  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.public256:gc.alloc.rate.norm          common  avgt   10      0.032 +/-   0.001    B/op
+Atan2Benchmark.public256:gc.count                    common  avgt   10        ~ 0            counts
+Atan2Benchmark.public256                              mixed  avgt   10   9559.505 +/- 226.892   ns/op
+Atan2Benchmark.public256:gc.alloc.rate                mixed  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.public256:gc.alloc.rate.norm           mixed  avgt   10      0.033 +/-   0.001    B/op
+Atan2Benchmark.public256:gc.count                     mixed  avgt   10        ~ 0            counts
+Atan2Benchmark.publicMax                             common  avgt   10  11048.774 +/-  30.277   ns/op
+Atan2Benchmark.publicMax:gc.alloc.rate               common  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicMax:gc.alloc.rate.norm          common  avgt   10      0.039 +/-   0.001    B/op
+Atan2Benchmark.publicMax:gc.count                    common  avgt   10        ~ 0            counts
+Atan2Benchmark.publicMax                              mixed  avgt   10   9667.406 +/-  60.774   ns/op
+Atan2Benchmark.publicMax:gc.alloc.rate                mixed  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicMax:gc.alloc.rate.norm           mixed  avgt   10      0.034 +/-   0.001    B/op
+Atan2Benchmark.publicMax:gc.count                     mixed  avgt   10        ~ 0            counts
+Atan2Benchmark.publicPreferred                       common  avgt   10   9259.484 +/-  29.731   ns/op
+Atan2Benchmark.publicPreferred:gc.alloc.rate         common  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicPreferred:gc.alloc.rate.norm    common  avgt   10      0.032 +/-   0.001    B/op
+Atan2Benchmark.publicPreferred:gc.count              common  avgt   10        ~ 0            counts
+Atan2Benchmark.publicPreferred                        mixed  avgt   10   9741.285 +/-  85.378   ns/op
+Atan2Benchmark.publicPreferred:gc.alloc.rate          mixed  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicPreferred:gc.alloc.rate.norm     mixed  avgt   10      0.034 +/-   0.001    B/op
+Atan2Benchmark.publicPreferred:gc.count               mixed  avgt   10        ~ 0            counts
+
+Benchmark result is saved to /home/runner/work/vfdlibm/vfdlibm/pair/base-2.json
+
+# round 2, head
+Benchmark                                          (inputs)  Mode  Cnt      Score      Error   Units
+Atan2Benchmark.public256                             common  avgt   10   9095.071 +/-  230.098   ns/op
+Atan2Benchmark.public256:gc.alloc.rate               common  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.public256:gc.alloc.rate.norm          common  avgt   10      0.032 +/-    0.001    B/op
+Atan2Benchmark.public256:gc.count                    common  avgt   10        ~ 0             counts
+Atan2Benchmark.public256                              mixed  avgt   10   9655.301 +/-   37.718   ns/op
+Atan2Benchmark.public256:gc.alloc.rate                mixed  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.public256:gc.alloc.rate.norm           mixed  avgt   10      0.034 +/-    0.001    B/op
+Atan2Benchmark.public256:gc.count                     mixed  avgt   10        ~ 0             counts
+Atan2Benchmark.publicMax                             common  avgt   10  10269.255 +/- 1235.551   ns/op
+Atan2Benchmark.publicMax:gc.alloc.rate               common  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.publicMax:gc.alloc.rate.norm          common  avgt   10      0.036 +/-    0.004    B/op
+Atan2Benchmark.publicMax:gc.count                    common  avgt   10        ~ 0             counts
+Atan2Benchmark.publicMax                              mixed  avgt   10   9683.493 +/-   64.513   ns/op
+Atan2Benchmark.publicMax:gc.alloc.rate                mixed  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.publicMax:gc.alloc.rate.norm           mixed  avgt   10      0.034 +/-    0.001    B/op
+Atan2Benchmark.publicMax:gc.count                     mixed  avgt   10        ~ 0             counts
+Atan2Benchmark.publicPreferred                       common  avgt   10   9093.026 +/-  323.140   ns/op
+Atan2Benchmark.publicPreferred:gc.alloc.rate         common  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.publicPreferred:gc.alloc.rate.norm    common  avgt   10      0.032 +/-    0.001    B/op
+Atan2Benchmark.publicPreferred:gc.count              common  avgt   10        ~ 0             counts
+Atan2Benchmark.publicPreferred                        mixed  avgt   10   9646.621 +/-   55.619   ns/op
+Atan2Benchmark.publicPreferred:gc.alloc.rate          mixed  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.publicPreferred:gc.alloc.rate.norm     mixed  avgt   10      0.034 +/-    0.001    B/op
+Atan2Benchmark.publicPreferred:gc.count               mixed  avgt   10        ~ 0             counts
+
+Benchmark result is saved to /home/runner/work/vfdlibm/vfdlibm/pair/head-2.json
+
+# round 3, base
+Benchmark                                          (inputs)  Mode  Cnt      Score      Error   Units
+Atan2Benchmark.public256                             common  avgt   10   9353.343 +/-  560.188   ns/op
+Atan2Benchmark.public256:gc.alloc.rate               common  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.public256:gc.alloc.rate.norm          common  avgt   10      0.033 +/-    0.002    B/op
+Atan2Benchmark.public256:gc.count                    common  avgt   10        ~ 0             counts
+Atan2Benchmark.public256                              mixed  avgt   10   9641.451 +/-  204.890   ns/op
+Atan2Benchmark.public256:gc.alloc.rate                mixed  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.public256:gc.alloc.rate.norm           mixed  avgt   10      0.034 +/-    0.001    B/op
+Atan2Benchmark.public256:gc.count                     mixed  avgt   10        ~ 0             counts
+Atan2Benchmark.publicMax                             common  avgt   10  10296.696 +/- 1225.334   ns/op
+Atan2Benchmark.publicMax:gc.alloc.rate               common  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.publicMax:gc.alloc.rate.norm          common  avgt   10      0.036 +/-    0.004    B/op
+Atan2Benchmark.publicMax:gc.count                    common  avgt   10        ~ 0             counts
+Atan2Benchmark.publicMax                              mixed  avgt   10   9709.442 +/-   36.948   ns/op
+Atan2Benchmark.publicMax:gc.alloc.rate                mixed  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.publicMax:gc.alloc.rate.norm           mixed  avgt   10      0.034 +/-    0.001    B/op
+Atan2Benchmark.publicMax:gc.count                     mixed  avgt   10        ~ 0             counts
+Atan2Benchmark.publicPreferred                       common  avgt   10   9061.624 +/-  261.368   ns/op
+Atan2Benchmark.publicPreferred:gc.alloc.rate         common  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.publicPreferred:gc.alloc.rate.norm    common  avgt   10      0.032 +/-    0.001    B/op
+Atan2Benchmark.publicPreferred:gc.count              common  avgt   10        ~ 0             counts
+Atan2Benchmark.publicPreferred                        mixed  avgt   10   9780.239 +/-  282.808   ns/op
+Atan2Benchmark.publicPreferred:gc.alloc.rate          mixed  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.publicPreferred:gc.alloc.rate.norm     mixed  avgt   10      0.034 +/-    0.001    B/op
+Atan2Benchmark.publicPreferred:gc.count               mixed  avgt   10        ~ 0             counts
+
+Benchmark result is saved to /home/runner/work/vfdlibm/vfdlibm/pair/base-3.json
+
+# round 3, head
+Benchmark                                          (inputs)  Mode  Cnt      Score     Error   Units
+Atan2Benchmark.public256                             common  avgt   10   9225.459 +/-  41.815   ns/op
+Atan2Benchmark.public256:gc.alloc.rate               common  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.public256:gc.alloc.rate.norm          common  avgt   10      0.032 +/-   0.001    B/op
+Atan2Benchmark.public256:gc.count                    common  avgt   10        ~ 0            counts
+Atan2Benchmark.public256                              mixed  avgt   10   9665.543 +/-  72.524   ns/op
+Atan2Benchmark.public256:gc.alloc.rate                mixed  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.public256:gc.alloc.rate.norm           mixed  avgt   10      0.034 +/-   0.001    B/op
+Atan2Benchmark.public256:gc.count                     mixed  avgt   10        ~ 0            counts
+Atan2Benchmark.publicMax                             common  avgt   10  10998.890 +/-  63.992   ns/op
+Atan2Benchmark.publicMax:gc.alloc.rate               common  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicMax:gc.alloc.rate.norm          common  avgt   10      0.038 +/-   0.001    B/op
+Atan2Benchmark.publicMax:gc.count                    common  avgt   10        ~ 0            counts
+Atan2Benchmark.publicMax                              mixed  avgt   10   9659.839 +/-  69.809   ns/op
+Atan2Benchmark.publicMax:gc.alloc.rate                mixed  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicMax:gc.alloc.rate.norm           mixed  avgt   10      0.034 +/-   0.001    B/op
+Atan2Benchmark.publicMax:gc.count                     mixed  avgt   10        ~ 0            counts
+Atan2Benchmark.publicPreferred                       common  avgt   10   9097.106 +/- 226.423   ns/op
+Atan2Benchmark.publicPreferred:gc.alloc.rate         common  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicPreferred:gc.alloc.rate.norm    common  avgt   10      0.032 +/-   0.001    B/op
+Atan2Benchmark.publicPreferred:gc.count              common  avgt   10        ~ 0            counts
+Atan2Benchmark.publicPreferred                        mixed  avgt   10   9718.266 +/-  38.556   ns/op
+Atan2Benchmark.publicPreferred:gc.alloc.rate          mixed  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicPreferred:gc.alloc.rate.norm     mixed  avgt   10      0.034 +/-   0.001    B/op
+Atan2Benchmark.publicPreferred:gc.count               mixed  avgt   10        ~ 0            counts
+
+Benchmark result is saved to /home/runner/work/vfdlibm/vfdlibm/pair/head-3.json
+
+# round 4, base
+Benchmark                                          (inputs)  Mode  Cnt      Score      Error   Units
+Atan2Benchmark.public256                             common  avgt   10   9101.444 +/-  229.270   ns/op
+Atan2Benchmark.public256:gc.alloc.rate               common  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.public256:gc.alloc.rate.norm          common  avgt   10      0.032 +/-    0.001    B/op
+Atan2Benchmark.public256:gc.count                    common  avgt   10        ~ 0             counts
+Atan2Benchmark.public256                              mixed  avgt   10   9748.352 +/-   23.529   ns/op
+Atan2Benchmark.public256:gc.alloc.rate                mixed  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.public256:gc.alloc.rate.norm           mixed  avgt   10      0.034 +/-    0.001    B/op
+Atan2Benchmark.public256:gc.count                     mixed  avgt   10        ~ 0             counts
+Atan2Benchmark.publicMax                             common  avgt   10  10269.045 +/- 1194.670   ns/op
+Atan2Benchmark.publicMax:gc.alloc.rate               common  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.publicMax:gc.alloc.rate.norm          common  avgt   10      0.036 +/-    0.004    B/op
+Atan2Benchmark.publicMax:gc.count                    common  avgt   10        ~ 0             counts
+Atan2Benchmark.publicMax                              mixed  avgt   10   9649.556 +/-   47.641   ns/op
+Atan2Benchmark.publicMax:gc.alloc.rate                mixed  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.publicMax:gc.alloc.rate.norm           mixed  avgt   10      0.034 +/-    0.001    B/op
+Atan2Benchmark.publicMax:gc.count                     mixed  avgt   10        ~ 0             counts
+Atan2Benchmark.publicPreferred                       common  avgt   10   9267.141 +/-   36.291   ns/op
+Atan2Benchmark.publicPreferred:gc.alloc.rate         common  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.publicPreferred:gc.alloc.rate.norm    common  avgt   10      0.032 +/-    0.001    B/op
+Atan2Benchmark.publicPreferred:gc.count              common  avgt   10        ~ 0             counts
+Atan2Benchmark.publicPreferred                        mixed  avgt   10   9668.674 +/-  129.582   ns/op
+Atan2Benchmark.publicPreferred:gc.alloc.rate          mixed  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.publicPreferred:gc.alloc.rate.norm     mixed  avgt   10      0.034 +/-    0.001    B/op
+Atan2Benchmark.publicPreferred:gc.count               mixed  avgt   10        ~ 0             counts
+
+Benchmark result is saved to /home/runner/work/vfdlibm/vfdlibm/pair/base-4.json
+
+# round 4, head
+Benchmark                                          (inputs)  Mode  Cnt     Score     Error   Units
+Atan2Benchmark.public256                             common  avgt   10  9103.621 +/- 248.661   ns/op
+Atan2Benchmark.public256:gc.alloc.rate               common  avgt   10     0.003 +/-   0.001  MB/sec
+Atan2Benchmark.public256:gc.alloc.rate.norm          common  avgt   10     0.032 +/-   0.001    B/op
+Atan2Benchmark.public256:gc.count                    common  avgt   10       ~ 0            counts
+Atan2Benchmark.public256                              mixed  avgt   10  9722.229 +/-  71.374   ns/op
+Atan2Benchmark.public256:gc.alloc.rate                mixed  avgt   10     0.003 +/-   0.001  MB/sec
+Atan2Benchmark.public256:gc.alloc.rate.norm           mixed  avgt   10     0.034 +/-   0.001    B/op
+Atan2Benchmark.public256:gc.count                     mixed  avgt   10       ~ 0            counts
+Atan2Benchmark.publicMax                             common  avgt   10  9489.917 +/-  52.484   ns/op
+Atan2Benchmark.publicMax:gc.alloc.rate               common  avgt   10     0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicMax:gc.alloc.rate.norm          common  avgt   10     0.033 +/-   0.001    B/op
+Atan2Benchmark.publicMax:gc.count                    common  avgt   10       ~ 0            counts
+Atan2Benchmark.publicMax                              mixed  avgt   10  9706.608 +/-  46.633   ns/op
+Atan2Benchmark.publicMax:gc.alloc.rate                mixed  avgt   10     0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicMax:gc.alloc.rate.norm           mixed  avgt   10     0.034 +/-   0.001    B/op
+Atan2Benchmark.publicMax:gc.count                     mixed  avgt   10       ~ 0            counts
+Atan2Benchmark.publicPreferred                       common  avgt   10  9111.272 +/- 252.347   ns/op
+Atan2Benchmark.publicPreferred:gc.alloc.rate         common  avgt   10     0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicPreferred:gc.alloc.rate.norm    common  avgt   10     0.032 +/-   0.001    B/op
+Atan2Benchmark.publicPreferred:gc.count              common  avgt   10       ~ 0            counts
+Atan2Benchmark.publicPreferred                        mixed  avgt   10  9720.012 +/-  66.363   ns/op
+Atan2Benchmark.publicPreferred:gc.alloc.rate          mixed  avgt   10     0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicPreferred:gc.alloc.rate.norm     mixed  avgt   10     0.034 +/-   0.001    B/op
+Atan2Benchmark.publicPreferred:gc.count               mixed  avgt   10       ~ 0            counts
+
+Benchmark result is saved to /home/runner/work/vfdlibm/vfdlibm/pair/head-4.json
+
+# round 5, base
+Benchmark                                          (inputs)  Mode  Cnt      Score      Error   Units
+Atan2Benchmark.public256                             common  avgt   10   9296.028 +/-   18.459   ns/op
+Atan2Benchmark.public256:gc.alloc.rate               common  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.public256:gc.alloc.rate.norm          common  avgt   10      0.032 +/-    0.001    B/op
+Atan2Benchmark.public256:gc.count                    common  avgt   10        ~ 0             counts
+Atan2Benchmark.public256                              mixed  avgt   10   9799.882 +/-  450.605   ns/op
+Atan2Benchmark.public256:gc.alloc.rate                mixed  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.public256:gc.alloc.rate.norm           mixed  avgt   10      0.034 +/-    0.002    B/op
+Atan2Benchmark.public256:gc.count                     mixed  avgt   10        ~ 0             counts
+Atan2Benchmark.publicMax                             common  avgt   10  11053.200 +/-   80.366   ns/op
+Atan2Benchmark.publicMax:gc.alloc.rate               common  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.publicMax:gc.alloc.rate.norm          common  avgt   10      0.039 +/-    0.001    B/op
+Atan2Benchmark.publicMax:gc.count                    common  avgt   10        ~ 0             counts
+Atan2Benchmark.publicMax                              mixed  avgt   10   9670.592 +/-   16.122   ns/op
+Atan2Benchmark.publicMax:gc.alloc.rate                mixed  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.publicMax:gc.alloc.rate.norm           mixed  avgt   10      0.034 +/-    0.001    B/op
+Atan2Benchmark.publicMax:gc.count                     mixed  avgt   10        ~ 0             counts
+Atan2Benchmark.publicPreferred                       common  avgt   10   8964.503 +/-   20.661   ns/op
+Atan2Benchmark.publicPreferred:gc.alloc.rate         common  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.publicPreferred:gc.alloc.rate.norm    common  avgt   10      0.031 +/-    0.001    B/op
+Atan2Benchmark.publicPreferred:gc.count              common  avgt   10        ~ 0             counts
+Atan2Benchmark.publicPreferred                        mixed  avgt   10  11310.828 +/- 2505.618   ns/op
+Atan2Benchmark.publicPreferred:gc.alloc.rate          mixed  avgt   10      0.003 +/-    0.001  MB/sec
+Atan2Benchmark.publicPreferred:gc.alloc.rate.norm     mixed  avgt   10      0.040 +/-    0.009    B/op
+Atan2Benchmark.publicPreferred:gc.count               mixed  avgt   10        ~ 0             counts
+
+Benchmark result is saved to /home/runner/work/vfdlibm/vfdlibm/pair/base-5.json
+
+# round 5, head
+Benchmark                                          (inputs)  Mode  Cnt      Score     Error   Units
+Atan2Benchmark.public256                             common  avgt   10   9094.332 +/- 216.512   ns/op
+Atan2Benchmark.public256:gc.alloc.rate               common  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.public256:gc.alloc.rate.norm          common  avgt   10      0.032 +/-   0.001    B/op
+Atan2Benchmark.public256:gc.count                    common  avgt   10        ~ 0            counts
+Atan2Benchmark.public256                              mixed  avgt   10   9696.120 +/-  16.070   ns/op
+Atan2Benchmark.public256:gc.alloc.rate                mixed  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.public256:gc.alloc.rate.norm           mixed  avgt   10      0.034 +/-   0.001    B/op
+Atan2Benchmark.public256:gc.count                     mixed  avgt   10        ~ 0            counts
+Atan2Benchmark.publicMax                             common  avgt   10  11026.762 +/-  31.325   ns/op
+Atan2Benchmark.publicMax:gc.alloc.rate               common  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicMax:gc.alloc.rate.norm          common  avgt   10      0.039 +/-   0.001    B/op
+Atan2Benchmark.publicMax:gc.count                    common  avgt   10        ~ 0            counts
+Atan2Benchmark.publicMax                              mixed  avgt   10   9722.418 +/-  68.181   ns/op
+Atan2Benchmark.publicMax:gc.alloc.rate                mixed  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicMax:gc.alloc.rate.norm           mixed  avgt   10      0.034 +/-   0.001    B/op
+Atan2Benchmark.publicMax:gc.count                     mixed  avgt   10        ~ 0            counts
+Atan2Benchmark.publicPreferred                       common  avgt   10   9255.317 +/-  34.609   ns/op
+Atan2Benchmark.publicPreferred:gc.alloc.rate         common  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicPreferred:gc.alloc.rate.norm    common  avgt   10      0.032 +/-   0.001    B/op
+Atan2Benchmark.publicPreferred:gc.count              common  avgt   10        ~ 0            counts
+Atan2Benchmark.publicPreferred                        mixed  avgt   10   9670.259 +/-  43.448   ns/op
+Atan2Benchmark.publicPreferred:gc.alloc.rate          mixed  avgt   10      0.003 +/-   0.001  MB/sec
+Atan2Benchmark.publicPreferred:gc.alloc.rate.norm     mixed  avgt   10      0.034 +/-   0.001    B/op
+Atan2Benchmark.publicPreferred:gc.count               mixed  avgt   10        ~ 0            counts
+
+Benchmark result is saved to /home/runner/work/vfdlibm/vfdlibm/pair/head-5.json

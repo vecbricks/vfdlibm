@@ -1800,13 +1800,16 @@ mnemonic); the other operations count the same at both widths.
   file gives them a direction (the EPYC's third run reads blended over guarded at 1.27 at the
   preferred species on common data).
   The public entry `VFdlibm.atan2` has rows of its own since issue 205 (`public256`,
-  `publicPreferred` and `publicMax`): on the EPYC 7763 (a run and its re-run,
-  `bench/results/atan2-epyc7763-2026-11-30.txt`) its 256-bit row reads 1.0% to 3.4% above the
-  guarded arm it runs in all four readings, while the preferred and max rows, methods of the same
-  width, read in both directions, and on the Arm host (`atan2-neoversen2-2026-11-30.txt`, a run
-  and its re-run) it reads about 1% above it at the preferred species. A cost of a few percent is
-  possible; these runs do not separate it from the run-to-run and per-method differences (only 6
-  of the EPYC file's 18 rows agree within 1% between its two runs), and no pair was run.
+  `publicPreferred` and `publicMax`). The unpaired runs read it 1.0% to 3.4% above the guarded arm
+  at 256 bits on the EPYC 7763 (`bench/results/atan2-epyc7763-2026-11-30.txt`), and about 1% above
+  it on the Arm host (`atan2-neoversen2-2026-11-30.txt`), within those runs' own spread (only 6 of
+  the EPYC file's 18 rows agree within 1% between its two runs). A pair on the EPYC 7763, the
+  entry against the arm on the same rows, alternating (`atan2-pair-epyc7763-2026-12-01.txt`),
+  reads no direction: no row is slower by 10% or more by both median and best, and the medians sit
+  within 2% on five of six rows, with an A/A of the same code beside it
+  (`atan2-pair-aa-epyc7763-2026-11-30.txt`, up to 2.7% by median). So a rule for such a question
+  is a pair with a base that calls the arm from the same row, not the arms side by side in one
+  run; no pair was run on Arm or the Xeons.
   atan2 has no finish arm (both arms compute the special lanes
   in the vector; blended runs their blends in every vector, guarded behind a test), so rule 1 of
   issue #30 does not pick between them ([the issue's corrected
