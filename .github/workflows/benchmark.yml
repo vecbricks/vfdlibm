@@ -160,7 +160,7 @@ jobs:
           set -o pipefail
           bench/datapath.sh | tee datapath.txt
       - name: Run JMH
-        if: inputs.base == ''
+        if: inputs.base == '' && !startsWith(inputs.benchmarks, 'stack-windows')
         env:
           BENCHMARKS: ${{ inputs.benchmarks }}
           HOST: ${{ inputs.host }}
@@ -200,6 +200,54 @@ jobs:
           mvn -B --no-transfer-progress -Pjmh test-compile exec:exec \
             "-Djmh.args=$BENCHMARKS $JMH_OPTIONS -jvmArgsAppend \"$append\"" | tee -a "$out"
           echo "# Load:        $(cut -d ' ' -f 1-3 /proc/loadavg) at end" >> "$out"
+      # Diagnostic only, on the throwaway branch stack-windows-hosted (never merged; issue 202):
+      # with the benchmarks input set to "stack-windows", run the stand-alone reproducer
+      # dev/stack-windows/StackWindows.java instead of JMH. The CPU check above is the same gate
+      # as for a benchmark; the sweep uses the flags its Javadoc gives, not the jvm-args input.
+      # This step exists on that branch alone and is not part of this workflow's contract.
+      - name: Run the stack sweep
+        if: startsWith(inputs.benchmarks, 'stack-windows')
+        timeout-minutes: 350
+        env:
+          HOST: ${{ inputs.host }}
+        run: |
+          set -o pipefail
+          out=stack-windows.log
+          {
+            echo "# stack windows on a GitHub runner, $(date -u +'%Y-%m-%d %H:%M UTC')"
+            echo "#"
+            echo "# Host:     $HOST"
+            echo "# Commit:   $GITHUB_SHA ($GITHUB_REF_NAME)"
+            echo "# Run:      $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "# JDK:      $(java -version 2>&1 | tail -n 1)"
+            echo "# CPU:      $(bash bench/host.sh --cpu)"
+            echo "# Datapath: $(sed -n 's/^datapath: //p' datapath.txt 2>/dev/null)"
+            echo "# Kernel:   $(uname -r)"
+            echo "# Load:     $(cut -d ' ' -f 1-3 /proc/loadavg) at start ($(nproc) cores)"
+            echo "#"
+          } > "$out"
+          cat "$out"
+          # A short launch under -Xlog:gc first, as the tool's Javadoc asks: the log shows no GC,
+          # so the kernel allocates nothing (it did not box).
+          java --add-modules jdk.incubator.vector -XX:UseAVX=2 -XX:MaxVectorSize=32 \
+            '-XX:CompileCommand=exclude,StackWindows::descend' -Xss4m -Xlog:gc \
+            dev/stack-windows/StackWindows.java --kernel spill --bits 256 --depths 10 \
+            --reps 10 | tee -a "$out"
+          # Two launches of each kernel, as the tool asks: a depth counts as slow only when it
+          # is slow in both launches. 50 calls a measurement and 3 passes keep the job inside
+          # its six hours: the tool's own warm-up (240,000 calls) is the larger part of a
+          # launch. These are diagnosis readings, not quotable measurements.
+          for launch in 1 2; do
+            for kernel in spill control; do
+              echo "=== $kernel, 256 bits, launch $launch, $(date -u +'%H:%M:%S UTC') ===" \
+                | tee -a "$out"
+              java --add-modules jdk.incubator.vector -XX:UseAVX=2 -XX:MaxVectorSize=32 \
+                '-XX:CompileCommand=exclude,StackWindows::descend' -Xss4m \
+                dev/stack-windows/StackWindows.java --kernel "$kernel" --bits 256 --depths 900 \
+                --reps 50 --passes 3 | tee -a "$out"
+            done
+          done
+          echo "# Load:     $(cut -d ' ' -f 1-3 /proc/loadavg) at end" | tee -a "$out"
       # A pair: the same JMH options on the base and the head, alternating, on this one machine.
       # bench/pair.sh writes its own results file, in the same provenance format, with this
       # run's datapath reading and both commits in its header.
@@ -232,4 +280,5 @@ jobs:
             bench-results.txt
             datapath.txt
             pair/
+            stack-windows.log
           if-no-files-found: ignore
