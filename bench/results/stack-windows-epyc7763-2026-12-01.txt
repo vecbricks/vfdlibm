@@ -20,12 +20,15 @@
 #               workflow runs the sweep in place of JMH when the benchmarks input starts with
 #               "stack-windows", behind the same CPU check). Three drew the host, runs
 #               46636604929, 46636617921 and 46636624892; the other seven failed the CPU check on
-#               another CPU in about a minute (46636592506, 46636598657, 46636611021,
-#               46636631704, 46636638303, 46636644053, 46636649614), and so did the dispatcher's
-#               own attempt (46635522604, 11:20 UTC). Why ten at once: EPYC 7763 was 864 of the
-#               3,846 named CPU draws in bench/pool/nightly-*.tsv, and the hourly retry lived on a
-#               laptop whose session could end, so ten independent draws were the way to reach
-#               the host inside an offline window; ten draws miss it about 8% of the time.
+#               another CPU, 3 to 9.5 minutes after dispatch, most of it queued for a runner (a
+#               job that gets one fails the check in about ten seconds): 46636592506,
+#               46636598657, 46636611021, 46636631704, 46636638303, 46636644053 and
+#               46636649614; the dispatcher's own attempt (46635522604, 11:20 UTC) failed in
+#               1 m 19 s. Why ten at once: among the nightly pool's jobs whose row names a CPU,
+#               EPYC 7763 was 216 of 916, 24% (bench/pool/nightly-*.tsv, the -cost files'
+#               per-species rows aside), and the hourly retry lived on a laptop whose session
+#               could end, so ten independent draws were the way to reach the host inside an
+#               offline window; ten draws miss it about 8% of the time.
 #
 # Host:        epyc7763 (expected CPU 'AMD EPYC 7763 64-Core Processor'), three runners
 # Commit:      9b75c4a (stack-windows-hosted): stack-windows-repro's tree (the tool) and main's
@@ -48,9 +51,10 @@
 #
 # Reading it: in the six spill launches no depth was over 1.25 times the median (0 of 901 each),
 # and the largest max-to-median ratio was 1.095; the spill medians agree within 0.7% across the
-# three runners (16,273 to 16,378 ns a call), so the flatness is not noise over a 1.4x window.
-# The control is flat but for one depth (b6's first launch, depth 801, 1.46x) that b6's second
-# launch and the other five control launches do not repeat: a single depth on a ~200 ns kernel.
+# three runners (16,273 to 16,378 ns a call), so a depth over the tool's 1.25x threshold — 14%
+# above the largest ratio measured — would not have hidden in that spread. The control is flat
+# but for one depth (b6's first launch, depth 801, 1.46x) that the other five control launches,
+# b6's second among them, do not repeat: a single depth on a ~200 ns kernel.
 # So the stand-alone spill kernel is not exposed on these runners, and issue 202 still has no
 # minimal reproducer. The next control is the old tanh arm (main at 53f341a) as --kernel against
 # the blended one, then VFdlibm.atan2. A launch takes about eight seconds, so the tool's defaults
