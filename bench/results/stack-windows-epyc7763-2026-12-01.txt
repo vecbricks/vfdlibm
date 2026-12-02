@@ -1,0 +1,220 @@
+# The stack-window reproducer on AMD EPYC 7763 GitHub runners, 1 December 2026: the stand-alone
+# spill kernel at 256 bits and its no-spill control, two launches on each of three machines
+#
+# A DIAGNOSIS READING, NOT A JMH MEASUREMENT. The rows are dev/stack-windows/StackWindows.java's
+# output (issue 202's reproducer), one launch each, 50 calls a measurement and 3 passes over the
+# 901 depths of 0..900, the minimum of the passes kept; a depth counts as slow over 1.25 times
+# the median. bench/record.py did not write this file and its check does not apply. Nothing here
+# may be quoted as a performance claim. The tool's own caveat: the built-in spill kernel is not a
+# kernel known to be exposed on a host, so a flat sweep says that this kernel is not exposed, not
+# that the effect is absent.
+#
+# Why:          issue 202's step before a report upstream is a minimal reproducer without
+#               vfdlibm, and the spill kernel is that candidate. The effect's hosted evidence is
+#               the old tanh arm's rows (bench/results/tanh-epyc7763-2026-11-29.txt, 0.95x of the
+#               scalar loop on common data, and the +64% pair of the fix in
+#               tanh-pair-epyc7763-2026-11-29.txt), not this kernel.
+#
+# The dispatch: ten runs of .github/workflows/benchmark.yml on the throwaway branch
+#               stack-windows-hosted at 9b75c4a (from stack-windows-repro at ce0abfe; there the
+#               workflow runs the sweep in place of JMH when the benchmarks input starts with
+#               "stack-windows", behind the same CPU check). Three drew the host, runs
+#               46636604929, 46636617921 and 46636624892; the other seven failed the CPU check on
+#               another CPU, 3 to 9.5 minutes after dispatch, most of it queued for a runner (a
+#               job that gets one fails the check in about ten seconds): 46636592506,
+#               46636598657, 46636611021, 46636631704, 46636638303, 46636644053 and
+#               46636649614; the dispatcher's own attempt (46635522604, 11:20 UTC) failed in
+#               1 m 19 s. Why ten at once: among the nightly pool's jobs whose row names a CPU,
+#               EPYC 7763 was 216 of 916, 24% (bench/pool/nightly-*.tsv, the -cost files'
+#               per-species rows aside), and the hourly retry lived on a laptop whose session
+#               could end, so ten independent draws were the way to reach the host inside an
+#               offline window; ten draws miss it about 8% of the time.
+#
+# Host:        epyc7763 (expected CPU 'AMD EPYC 7763 64-Core Processor'), three runners
+# Commit:      9b75c4a (stack-windows-hosted): stack-windows-repro's tree (the tool) and main's
+#              code at 190cea8 otherwise
+# JDK:         OpenJDK 64-Bit Server VM Zulu25.38+201-CA (build 25.0.5.1+2-LTS, mixed mode, sharing)
+# CPU:         AMD EPYC 7763 64-Core Processor
+# AVX-512:     avx512f=no avx512dq=no
+# CPU flags:   avx avx2
+# Vector:      MaxVectorSize=32 UseAVX=2
+# Datapath:    46.2 / 92.4 / 92.4 lane-ops/ns at 128 / 256 / 512 bits; 256:128 = 2.00 (control),
+#              512:256 = 1.00 (bench/datapath.sh; the three runs read 92.2 to 92.5 at 256 bits)
+# Kernel:      7.0.0-1020-azure
+# Load:        b3 1.79 at start, 1.80 at end; b5 0.77 and 1.08; b6 0.59 and 0.89 (4 cores)
+# Command:     java --add-modules jdk.incubator.vector -XX:UseAVX=2 -XX:MaxVectorSize=32
+#              '-XX:CompileCommand=exclude,StackWindows::descend' -Xss4m
+#              dev/stack-windows/StackWindows.java --kernel <spill|control> --bits 256
+#              --depths 900 --reps 50 --passes 3
+#              A short launch under -Xlog:gc first, depths 0..10 and 10 calls, four passes, to
+#              show that the kernel allocates nothing; its lines are kept in each log below.
+#
+# Reading it: in the six spill launches no depth was over 1.25 times the median (0 of 901 each),
+# and the largest max-to-median ratio was 1.095; the spill medians agree within 0.7% across the
+# three runners (16,273 to 16,378 ns a call), so a depth over the tool's 1.25x threshold — 14%
+# above the largest ratio measured — would not have hidden in that spread. The control is flat
+# but for one depth (b6's first launch, depth 801, 1.46x) that the other five control launches,
+# b6's second among them, do not repeat: a single depth on a ~200 ns kernel.
+# So the stand-alone spill kernel is not exposed on these runners, and issue 202 still has no
+# minimal reproducer. The next control is the old tanh arm (main at 53f341a) as --kernel against
+# the blended one, then VFdlibm.atan2. A launch takes about eight seconds, so the tool's defaults
+# (1,000 calls, 4 passes) are affordable and the next sweep should use them.
+#
+# The three runs, each as its log was written by the workflow:
+#
+## Run 46636604929
+# stack windows on a GitHub runner, 2026-12-01 11:32 UTC
+#
+# Host:     epyc7763
+# Commit:   9b75c4aa73ae6535ef47e9949e62dc73ae66666d (stack-windows-hosted)
+# Run:      https://github.com/vecbricks/vfdlibm/actions/runs/46636604929
+# JDK:      OpenJDK 64-Bit Server VM Zulu25.38+201-CA (build 25.0.5.1+2-LTS, mixed mode, sharing)
+# CPU:      AMD EPYC 7763 64-Core Processor
+# Datapath: 46.2 / 92.4 / 92.4 lane-ops/ns at 128 / 256 / 512 bits; 256:128 = 2.00 (control), 512:256 = 1.00
+# Kernel:   7.0.0-1020-azure
+# Load:     1.79 0.51 0.17 at start (4 cores)
+#
+[0.002s][info][gc] Using G1
+CompileCommand: exclude StackWindows.descend bool exclude = true
+[0.594s][info][gc] GC(0) Pause Young (Normal) (G1 Evacuation Pause) 29M->6M(252M) 14.698ms
+jvm: 25.0.5.1+2-LTS | [--add-modules=jdk.incubator.vector, -XX:UseAVX=2, -XX:MaxVectorSize=32, -XX:CompileCommand=exclude,StackWindows::descend, -Xss4m, -Xlog:gc, --add-modules=ALL-DEFAULT]
+kernel: spill at 256 bits, depths 0..10, 10 calls each, 4 passes
+[1.141s][info][gc] GC(1) Pause Young (Normal) (G1 Evacuation Pause) 112M->9M(252M) 7.936ms
+[1.224s][info][gc] GC(2) Pause Young (Normal) (G1 Evacuation Pause) 151M->9M(252M) 8.050ms
+[1.284s][info][gc] GC(3) Pause Young (Normal) (G1 Evacuation Pause) 151M->9M(252M) 6.610ms
+[1.339s][info][gc] GC(4) Pause Young (Normal) (G1 Evacuation Pause) 151M->9M(414M) 6.603ms
+[1.505s][info][gc] GC(5) Pause Young (Normal) (G1 Evacuation Pause) 249M->9M(414M) 9.298ms
+[1.593s][info][gc] GC(6) Pause Young (Normal) (G1 Evacuation Pause) 249M->10M(414M) 5.964ms
+[1.685s][info][gc] GC(7) Pause Young (Normal) (G1 Evacuation Pause) 250M->9M(414M) 5.904ms
+[3.462s][info][gc] GC(8) Pause Young (Normal) (G1 Evacuation Pause) 249M->9M(740M) 6.969ms
+min 17336, median 17791, max 18985 ns per call; slow depths (more than 1.25 times the median): 0 of 11
+bands: none
+=== spill, 256 bits, launch 1, 11:33:04 UTC ===
+CompileCommand: exclude StackWindows.descend bool exclude = true
+jvm: 25.0.5.1+2-LTS | [--add-modules=jdk.incubator.vector, -XX:UseAVX=2, -XX:MaxVectorSize=32, -XX:CompileCommand=exclude,StackWindows::descend, -Xss4m, --add-modules=ALL-DEFAULT]
+kernel: spill at 256 bits, depths 0..900, 50 calls each, 3 passes
+min 16095, median 16378, max 16961 ns per call; slow depths (more than 1.25 times the median): 0 of 901
+bands: none
+=== control, 256 bits, launch 1, 11:33:12 UTC ===
+CompileCommand: exclude StackWindows.descend bool exclude = true
+jvm: 25.0.5.1+2-LTS | [--add-modules=jdk.incubator.vector, -XX:UseAVX=2, -XX:MaxVectorSize=32, -XX:CompileCommand=exclude,StackWindows::descend, -Xss4m, --add-modules=ALL-DEFAULT]
+kernel: control at 256 bits, depths 0..900, 50 calls each, 3 passes
+min 191, median 210, max 238 ns per call; slow depths (more than 1.25 times the median): 0 of 901
+bands: none
+=== spill, 256 bits, launch 2, 11:33:13 UTC ===
+CompileCommand: exclude StackWindows.descend bool exclude = true
+jvm: 25.0.5.1+2-LTS | [--add-modules=jdk.incubator.vector, -XX:UseAVX=2, -XX:MaxVectorSize=32, -XX:CompileCommand=exclude,StackWindows::descend, -Xss4m, --add-modules=ALL-DEFAULT]
+kernel: spill at 256 bits, depths 0..900, 50 calls each, 3 passes
+min 16014, median 16343, max 17894 ns per call; slow depths (more than 1.25 times the median): 0 of 901
+bands: none
+=== control, 256 bits, launch 2, 11:33:22 UTC ===
+CompileCommand: exclude StackWindows.descend bool exclude = true
+jvm: 25.0.5.1+2-LTS | [--add-modules=jdk.incubator.vector, -XX:UseAVX=2, -XX:MaxVectorSize=32, -XX:CompileCommand=exclude,StackWindows::descend, -Xss4m, --add-modules=ALL-DEFAULT]
+kernel: control at 256 bits, depths 0..900, 50 calls each, 3 passes
+min 185, median 189, max 203 ns per call; slow depths (more than 1.25 times the median): 0 of 901
+bands: none
+# Load:     1.80 0.61 0.22 at end
+## Run 46636617921
+# stack windows on a GitHub runner, 2026-12-01 11:34 UTC
+#
+# Host:     epyc7763
+# Commit:   9b75c4aa73ae6535ef47e9949e62dc73ae66666d (stack-windows-hosted)
+# Run:      https://github.com/vecbricks/vfdlibm/actions/runs/46636617921
+# JDK:      OpenJDK 64-Bit Server VM Zulu25.38+201-CA (build 25.0.5.1+2-LTS, mixed mode, sharing)
+# CPU:      AMD EPYC 7763 64-Core Processor
+# Datapath: 46.2 / 92.5 / 92.3 lane-ops/ns at 128 / 256 / 512 bits; 256:128 = 2.00 (control), 512:256 = 1.00
+# Kernel:   7.0.0-1020-azure
+# Load:     0.77 0.22 0.07 at start (4 cores)
+#
+[0.002s][info][gc] Using G1
+CompileCommand: exclude StackWindows.descend bool exclude = true
+[0.581s][info][gc] GC(0) Pause Young (Normal) (G1 Evacuation Pause) 29M->6M(252M) 8.495ms
+jvm: 25.0.5.1+2-LTS | [--add-modules=jdk.incubator.vector, -XX:UseAVX=2, -XX:MaxVectorSize=32, -XX:CompileCommand=exclude,StackWindows::descend, -Xss4m, -Xlog:gc, --add-modules=ALL-DEFAULT]
+kernel: spill at 256 bits, depths 0..10, 10 calls each, 4 passes
+[1.169s][info][gc] GC(1) Pause Young (Normal) (G1 Evacuation Pause) 114M->10M(252M) 7.619ms
+[1.249s][info][gc] GC(2) Pause Young (Normal) (G1 Evacuation Pause) 152M->10M(252M) 7.709ms
+[1.307s][info][gc] GC(3) Pause Young (Normal) (G1 Evacuation Pause) 152M->9M(252M) 5.864ms
+[1.358s][info][gc] GC(4) Pause Young (Normal) (G1 Evacuation Pause) 151M->9M(402M) 6.253ms
+[1.508s][info][gc] GC(5) Pause Young (Normal) (G1 Evacuation Pause) 241M->9M(402M) 6.089ms
+[1.590s][info][gc] GC(6) Pause Young (Normal) (G1 Evacuation Pause) 241M->9M(402M) 7.141ms
+[1.673s][info][gc] GC(7) Pause Young (Normal) (G1 Evacuation Pause) 241M->9M(402M) 8.822ms
+[2.887s][info][gc] GC(8) Pause Young (Normal) (G1 Evacuation Pause) 241M->9M(782M) 7.150ms
+min 16840, median 17188, max 18528 ns per call; slow depths (more than 1.25 times the median): 0 of 11
+bands: none
+=== spill, 256 bits, launch 1, 11:34:06 UTC ===
+CompileCommand: exclude StackWindows.descend bool exclude = true
+jvm: 25.0.5.1+2-LTS | [--add-modules=jdk.incubator.vector, -XX:UseAVX=2, -XX:MaxVectorSize=32, -XX:CompileCommand=exclude,StackWindows::descend, -Xss4m, --add-modules=ALL-DEFAULT]
+kernel: spill at 256 bits, depths 0..900, 50 calls each, 3 passes
+min 16074, median 16303, max 17124 ns per call; slow depths (more than 1.25 times the median): 0 of 901
+bands: none
+=== control, 256 bits, launch 1, 11:34:14 UTC ===
+CompileCommand: exclude StackWindows.descend bool exclude = true
+jvm: 25.0.5.1+2-LTS | [--add-modules=jdk.incubator.vector, -XX:UseAVX=2, -XX:MaxVectorSize=32, -XX:CompileCommand=exclude,StackWindows::descend, -Xss4m, --add-modules=ALL-DEFAULT]
+kernel: control at 256 bits, depths 0..900, 50 calls each, 3 passes
+min 166, median 169, max 177 ns per call; slow depths (more than 1.25 times the median): 0 of 901
+bands: none
+=== spill, 256 bits, launch 2, 11:34:15 UTC ===
+CompileCommand: exclude StackWindows.descend bool exclude = true
+jvm: 25.0.5.1+2-LTS | [--add-modules=jdk.incubator.vector, -XX:UseAVX=2, -XX:MaxVectorSize=32, -XX:CompileCommand=exclude,StackWindows::descend, -Xss4m, --add-modules=ALL-DEFAULT]
+kernel: spill at 256 bits, depths 0..900, 50 calls each, 3 passes
+min 16062, median 16328, max 17328 ns per call; slow depths (more than 1.25 times the median): 0 of 901
+bands: none
+=== control, 256 bits, launch 2, 11:34:23 UTC ===
+CompileCommand: exclude StackWindows.descend bool exclude = true
+jvm: 25.0.5.1+2-LTS | [--add-modules=jdk.incubator.vector, -XX:UseAVX=2, -XX:MaxVectorSize=32, -XX:CompileCommand=exclude,StackWindows::descend, -Xss4m, --add-modules=ALL-DEFAULT]
+kernel: control at 256 bits, depths 0..900, 50 calls each, 3 passes
+min 189, median 193, max 199 ns per call; slow depths (more than 1.25 times the median): 0 of 901
+bands: none
+# Load:     1.08 0.34 0.12 at end
+## Run 46636624892
+# stack windows on a GitHub runner, 2026-12-01 11:34 UTC
+#
+# Host:     epyc7763
+# Commit:   9b75c4aa73ae6535ef47e9949e62dc73ae66666d (stack-windows-hosted)
+# Run:      https://github.com/vecbricks/vfdlibm/actions/runs/46636624892
+# JDK:      OpenJDK 64-Bit Server VM Zulu25.38+201-CA (build 25.0.5.1+2-LTS, mixed mode, sharing)
+# CPU:      AMD EPYC 7763 64-Core Processor
+# Datapath: 46.2 / 92.2 / 92.4 lane-ops/ns at 128 / 256 / 512 bits; 256:128 = 2.00 (control), 512:256 = 1.00
+# Kernel:   7.0.0-1020-azure
+# Load:     0.59 0.22 0.08 at start (4 cores)
+#
+[0.002s][info][gc] Using G1
+CompileCommand: exclude StackWindows.descend bool exclude = true
+[0.614s][info][gc] GC(0) Pause Young (Normal) (G1 Evacuation Pause) 29M->6M(252M) 8.314ms
+jvm: 25.0.5.1+2-LTS | [--add-modules=jdk.incubator.vector, -XX:UseAVX=2, -XX:MaxVectorSize=32, -XX:CompileCommand=exclude,StackWindows::descend, -Xss4m, -Xlog:gc, --add-modules=ALL-DEFAULT]
+kernel: spill at 256 bits, depths 0..10, 10 calls each, 4 passes
+[1.138s][info][gc] GC(1) Pause Young (Normal) (G1 Evacuation Pause) 114M->9M(252M) 8.543ms
+[1.226s][info][gc] GC(2) Pause Young (Normal) (G1 Evacuation Pause) 151M->9M(252M) 7.351ms
+[1.285s][info][gc] GC(3) Pause Young (Normal) (G1 Evacuation Pause) 151M->9M(252M) 5.653ms
+[1.337s][info][gc] GC(4) Pause Young (Normal) (G1 Evacuation Pause) 151M->9M(390M) 6.104ms
+[1.482s][info][gc] GC(5) Pause Young (Normal) (G1 Evacuation Pause) 235M->10M(390M) 9.630ms
+[1.560s][info][gc] GC(6) Pause Young (Normal) (G1 Evacuation Pause) 236M->10M(390M) 6.154ms
+[1.645s][info][gc] GC(7) Pause Young (Normal) (G1 Evacuation Pause) 236M->9M(390M) 7.795ms
+[2.723s][info][gc] GC(8) Pause Young (Normal) (G1 Evacuation Pause) 235M->9M(760M) 6.705ms
+min 16064, median 16238, max 17183 ns per call; slow depths (more than 1.25 times the median): 0 of 11
+bands: none
+=== spill, 256 bits, launch 1, 11:34:34 UTC ===
+CompileCommand: exclude StackWindows.descend bool exclude = true
+jvm: 25.0.5.1+2-LTS | [--add-modules=jdk.incubator.vector, -XX:UseAVX=2, -XX:MaxVectorSize=32, -XX:CompileCommand=exclude,StackWindows::descend, -Xss4m, --add-modules=ALL-DEFAULT]
+kernel: spill at 256 bits, depths 0..900, 50 calls each, 3 passes
+min 16056, median 16273, max 17456 ns per call; slow depths (more than 1.25 times the median): 0 of 901
+bands: none
+=== control, 256 bits, launch 1, 11:34:43 UTC ===
+CompileCommand: exclude StackWindows.descend bool exclude = true
+jvm: 25.0.5.1+2-LTS | [--add-modules=jdk.incubator.vector, -XX:UseAVX=2, -XX:MaxVectorSize=32, -XX:CompileCommand=exclude,StackWindows::descend, -Xss4m, --add-modules=ALL-DEFAULT]
+kernel: control at 256 bits, depths 0..900, 50 calls each, 3 passes
+min 206, median 217, max 316 ns per call; slow depths (more than 1.25 times the median): 1 of 901
+bands: 801
+=== spill, 256 bits, launch 2, 11:34:44 UTC ===
+CompileCommand: exclude StackWindows.descend bool exclude = true
+jvm: 25.0.5.1+2-LTS | [--add-modules=jdk.incubator.vector, -XX:UseAVX=2, -XX:MaxVectorSize=32, -XX:CompileCommand=exclude,StackWindows::descend, -Xss4m, --add-modules=ALL-DEFAULT]
+kernel: spill at 256 bits, depths 0..900, 50 calls each, 3 passes
+min 16066, median 16303, max 16962 ns per call; slow depths (more than 1.25 times the median): 0 of 901
+bands: none
+=== control, 256 bits, launch 2, 11:34:52 UTC ===
+CompileCommand: exclude StackWindows.descend bool exclude = true
+jvm: 25.0.5.1+2-LTS | [--add-modules=jdk.incubator.vector, -XX:UseAVX=2, -XX:MaxVectorSize=32, -XX:CompileCommand=exclude,StackWindows::descend, -Xss4m, --add-modules=ALL-DEFAULT]
+kernel: control at 256 bits, depths 0..900, 50 calls each, 3 passes
+min 186, median 189, max 191 ns per call; slow depths (more than 1.25 times the median): 0 of 901
+bands: none
+# Load:     0.89 0.32 0.12 at end
