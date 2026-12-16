@@ -74,6 +74,33 @@ their reference and test oracle: `VFdlibm.tanh`, from `s_tanh.c` (fetched from n
 and every lane in the vector, the infinities and NaNs blended in (PROOFS.md, L24 (c)). It matches
 `StrictMath.tanh`, which is the contract, and not `Math.tanh` on x86.
 
+### Intel's `sin` and `cos` (issue 220)
+
+On x86 `Math.sin` and `Math.cos` are Intel's library stubs, not fdlibm, so the fdlibm `sin` and
+`cos` of the later set cannot be the oracle of a port that must give `Math`'s bits (Varka's row
+774, vecbricks/varka#2218). `IntelSinCos` is a scalar Java reference of that algorithm, a different
+thing from `VFdlibm`: not a vector function, no `StrictMath` contract, x86 only. Its plan:
+
+1. **Sources and licence.** Written only from bionic's BSD-licensed `s_sin.S` and `s_cos.S`
+   (commit `5d4f0e6a26b6` per Varka's row 771; not confirmed offline, see
+   `reference/bionic-libm-x86_64/SOURCES.md`), kept unchanged under `reference/bionic-libm-x86_64/`
+   with their SHA-256. Intel's notice goes into `NOTICE`, which the jar carries, and into the
+   header of each source file made from them; the `.S` files themselves stay out of the jar.
+2. **Layout.** `IntelSinCos.java` (public, `sin` and `cos`, the main path
+   `2^-252 <= |x| < 90112` transliterated instruction by instruction, with the assembly's operation
+   order and its compensated sums, no fused multiply-add) and the generated
+   `IntelSinCosTables.java` (package-private).
+3. **Constants by script.** `dev/intel-sincos-extract.py` reads each double from the `.long` words
+   of the `.S` files (the 64x4 table, the coefficients, the reduction constants, the scale factors)
+   and writes the tables class; `--check` fails if the committed file differs. No constant is typed
+   by hand.
+4. **Outside the main path** (`|x| >= 90112`, NaN, the infinities) the first version calls
+   `Math.sin` or `Math.cos`, marked in the source; the Payne-Hanek path follows later. The small
+   arguments (`|x| < 2^-252`, subnormals, zeros) are ported: they are a few operations.
+5. **Tests.** `IntelSinCosTest`: raw-bit identity with `Math.sin` and `Math.cos` over sampled
+   inputs, sweeps and the edges, which skips (says why) where `Math` is not Intel's stub (an Arm
+   host) and checks the generated tables against the `.S` words independently of the script.
+
 ## 4. Testing
 
 - **The oracle** is `StrictMath` on the same JVM, compared by `doubleToRawLongBits`; for a function
@@ -204,7 +231,9 @@ and every lane in the vector, the infinities and NaNs blended in (PROOFS.md, L24
 
 - Port from fdlibm 5.3's C sources only (netlib), as committed in `reference/fdlibm-5.3/`. Never
   copy from or translate OpenJDK's `FdLibm.java`, HotSpot's Intel LIBM stubs or glibc, which are
-  GPL or LGPL.
+  GPL or LGPL. The one exception is Intel's own BSD-licensed copy of the same algorithm, bionic's
+  `s_sin.S` and `s_cos.S` in `reference/bionic-libm-x86_64/`, from which alone `IntelSinCos`
+  (section 3, "Intel's `sin` and `cos`") is written.
 - The result must be the same; the implementation may differ. Every lane stays bit-identical to
   `StrictMath` (a two-NaN lane of a function of two arguments aside), and a port may compute
   differently from the C only where a written proof, formal or informal, shows the result equal for

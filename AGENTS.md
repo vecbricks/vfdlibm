@@ -8,7 +8,10 @@ vfdlibm ports fdlibm's double functions to the Java Vector API, each lane bit-id
 
 - **Licence.** Port from Sun's fdlibm 5.3 C sources only, and keep each file's Sun notice. Never
   read OpenJDK's `FdLibm.java`, HotSpot's math stubs or glibc in order to write code here; they are
-  GPL or LGPL. `StrictMath` is the oracle, called from tests, never a source to copy.
+  GPL or LGPL. `StrictMath` is the oracle, called from tests, never a source to copy. The one
+  other source is Intel's BSD-licensed `s_sin.S` and `s_cos.S` in
+  `reference/bionic-libm-x86_64/`, for `IntelSinCos` alone (issue 220), with Intel's notice kept;
+  its oracle is `Math` on an x86 JDK, not `StrictMath`.
 - **Bit identity.** A function is done when every test compares its lanes with `StrictMath` by
   `Double.doubleToRawLongBits` and passes, at every vector width the host has. A function of two
   arguments is compared by `PairBits`, which relaxes only a lane of two NaNs with different bits.

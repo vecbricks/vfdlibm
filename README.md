@@ -264,4 +264,6 @@ Each function is checked against `StrictMath` on the same JVM:
 
 Apache-2.0. The functions port Sun's fdlibm 5.3 C sources, whose notice `NOTICE` preserves. They
 are never translated from OpenJDK's `FdLibm.java`, which is GPLv2 with the Classpath exception;
-`StrictMath` is used only as the oracle the tests compare against.
+`StrictMath` is used only as the oracle the tests compare against. `IntelSinCos`, a scalar reference of x86's `Math.sin` and
+`Math.cos`, is written from Intel's BSD-licensed `s_sin.S` and `s_cos.S` (bionic), whose notice
+`NOTICE` also preserves.
