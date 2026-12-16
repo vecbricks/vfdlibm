@@ -82,7 +82,7 @@ On x86 `Math.sin` and `Math.cos` are Intel's library stubs, not fdlibm, so the f
 thing from `VFdlibm`: not a vector function, no `StrictMath` contract, x86 only. Its plan:
 
 1. **Sources and licence.** Written only from bionic's BSD-licensed `s_sin.S` and `s_cos.S`
-   (commit `5d4f0e6a26b6` per Varka's row 771; not confirmed offline, see
+   (bionic commit `5d4f0e6a26b6`, confirmed byte for byte on 16 December 2026, see
    `reference/bionic-libm-x86_64/SOURCES.md`), kept unchanged under `reference/bionic-libm-x86_64/`
    with their SHA-256. Intel's notice goes into `NOTICE`, which the jar carries, and into the
    header of each source file made from them; the `.S` files themselves stay out of the jar.

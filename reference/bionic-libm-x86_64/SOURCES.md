@@ -13,14 +13,14 @@ files to bionic in commit `5d4f0e6a26b6` ("Add the optimized implementation of 1
 for x86 and x86_64 respectively"), and bionic removed them on 18 November 2022 (`a0faeb299d3a`,
 "Remove remaining ASCII binary blobs"). Those two hashes are quoted from Varka's record.
 
-**Not confirmed here.** The copies were taken from a scratch directory of the owner's machine
-(`~/varka-ops/scratch/bionic-libm/`, made by Varka's row 771), which is not a git checkout; this
-repository was built offline, and the commit could not be checked against bionic's history. A byte
-for byte check against `libm/x86_64/s_sin.S` and `s_cos.S` at `5d4f0e6a26b6^..a0faeb299d3a`'s
-parent in `https://android.googlesource.com/platform/bionic` is open, for the owner to decide
-whether to fetch. What is checked here is the behaviour: the files, assembled by Varka's 771,
-equal `Math.sin` and `Math.cos` on 5,242,896 inputs each, and the transliteration in this
-repository equals `Math` on the inputs of `IntelSinCosTest`.
+**Confirmed on 16 December 2026.** Both files are byte for byte `libm/x86_64/s_sin.S` and
+`libm/x86_64/s_cos.S` of `https://android.googlesource.com/platform/bionic` at commit
+`5d4f0e6a26b6` (31 October 2014): `git show 5d4f0e6a26b6:libm/x86_64/s_sin.S | sha256sum` and the
+same for `s_cos.S` give the hashes below, in a blob-filtered clone read without a checkout. The
+files' history there is `5d4f0e6a2` (added), `c68ec152d` (20 August 2020, the `.note.GNU-stack`
+directives) and `a0faeb299` (18 November 2022, removed). The behaviour is checked too: the files,
+assembled by Varka's 771, equal `Math.sin` and `Math.cos` on 5,242,896 inputs each, and the
+transliteration in this repository equals `Math` on the inputs of `IntelSinCosTest`.
 
 SHA-256, in `sha256sum` format, to check the copies here with `sha256sum -c` in this directory:
 
