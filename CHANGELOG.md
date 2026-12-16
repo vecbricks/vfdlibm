@@ -11,6 +11,8 @@ two NaNs with different bits in a function of two arguments (`AGENTS.md`, "Relea
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-16
+
 ### Added
 
 - `IntelSinCos.sin` and `IntelSinCos.cos`, a scalar Java reference of Intel's `sin` and `cos`
@@ -162,7 +164,8 @@ two NaNs with different bits in a function of two arguments (`AGENTS.md`, "Relea
   module `io.github.vecbricks.vfdlibm`. A client needs the incubating Vector API module
   (`--add-modules jdk.incubator.vector`) at compile time and at run time.
 
-[Unreleased]: https://github.com/vecbricks/vfdlibm/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/vecbricks/vfdlibm/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/vecbricks/vfdlibm/releases/tag/v0.3.3
 [0.3.2]: https://github.com/vecbricks/vfdlibm/releases/tag/v0.3.2
 [0.3.1]: https://github.com/vecbricks/vfdlibm/releases/tag/v0.3.1
 [0.3.0]: https://github.com/vecbricks/vfdlibm/releases/tag/v0.3.0
