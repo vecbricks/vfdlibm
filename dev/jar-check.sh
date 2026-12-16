@@ -36,8 +36,10 @@
 #   4. A consumer compiled against the jar alone, with the module jdk.incubator.vector, runs and
 #      finds every lane of every public function equal to StrictMath's by raw bits, in the plain
 #      and the masked form, at the preferred species. It finds the functions by name through
-#      reflection, and fails if VFdlibm has a public method, by name and parameter types, that
-#      it did not call, or if the jar has another class a consumer can reach. It is compiled and
+#      reflection, and fails if VFdlibm or IntelSinCos has a public method, by name and
+#      parameter types, that it did not call, or if the jar has another class a consumer can
+#      reach. IntelSinCos (issue 220) is called directly, and compared with Math on an x86 host
+#      only, since Math is Intel's stub there; elsewhere it is only run. It is compiled and
 #      run twice: with the jar on the class path, and as a module that requires
 #      io.github.vecbricks.vfdlibm with the jar on the module path.
 #
@@ -356,6 +358,7 @@ mkdir -p "$work/src/consumer" "$work/classpath" "$work/modulepath" || die "canno
 cat > "$work/src/consumer/Consumer.java" <<'JAVA'
 package consumer;
 
+import io.github.vecbricks.vfdlibm.IntelSinCos;
 import io.github.vecbricks.vfdlibm.VFdlibm;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -387,7 +390,7 @@ public final class Consumer {
   /** VFdlibm's public static method of that name and those parameters, noted as called. */
   private static Method function(String name, Class<?>... parameters) throws Exception {
     Method method = VFdlibm.class.getMethod(name, parameters);
-    CALLED.add(signature(method));
+    CALLED.add("VFdlibm." + signature(method));
     return method;
   }
 
@@ -512,17 +515,40 @@ public final class Consumer {
     }
   }
 
-  /** The public static methods of VFdlibm that were not called. */
+  /** The public static methods of VFdlibm and IntelSinCos that were not called. */
   private static Set<String> uncalled() {
     Set<String> names = new TreeSet<>();
-    for (Method method : VFdlibm.class.getDeclaredMethods()) {
-      int modifiers = method.getModifiers();
-      if (Modifier.isPublic(modifiers) && Modifier.isStatic(modifiers)) {
-        names.add(signature(method));
+    for (Class<?> type : new Class<?>[] {VFdlibm.class, IntelSinCos.class}) {
+      for (Method method : type.getDeclaredMethods()) {
+        int modifiers = method.getModifiers();
+        if (Modifier.isPublic(modifiers) && Modifier.isStatic(modifiers)) {
+          names.add(type.getSimpleName() + "." + signature(method));
+        }
       }
     }
     names.removeAll(CALLED);
     return names;
+  }
+
+  /**
+   * IntelSinCos's sin and cos against Math, by raw bits, on an x86 host, where Math is Intel's
+   * stub; elsewhere the methods are only noted as called, since Math is not their algorithm
+   * there (and a JVM that does not use the stub, with -XX:-UseLibmIntrinsic, would differ too:
+   * the full comparison is IntelSinCosTest's).
+   */
+  private static void checkIntel() {
+    String arch = System.getProperty("os.arch");
+    boolean x86 = arch.equals("amd64") || arch.equals("x86_64");
+    CALLED.add("IntelSinCos.sin[double]");
+    CALLED.add("IntelSinCos.cos[double]");
+    for (double x : INPUTS) {
+      double s = IntelSinCos.sin(x);
+      double c = IntelSinCos.cos(x);
+      if (x86) {
+        same("IntelSinCos.sin", x, s, Math.sin(x));
+        same("IntelSinCos.cos", x, c, Math.cos(x));
+      }
+    }
   }
 
   /**
@@ -533,7 +559,7 @@ public final class Consumer {
     Set<String> names = new TreeSet<>();
     for (int i = 1; i < args.length; i++) {
       Class<?> type = Class.forName(args[i], false, VFdlibm.class.getClassLoader());
-      boolean reachable = type != VFdlibm.class;
+      boolean reachable = type != VFdlibm.class && type != IntelSinCos.class;
       for (Class<?> c = type; c != null; c = c.getEnclosingClass()) {
         reachable &= Modifier.isPublic(c.getModifiers());
       }
@@ -550,7 +576,7 @@ public final class Consumer {
     lanes++;
     if (Double.doubleToRawLongBits(got) != Double.doubleToRawLongBits(expected)) {
       wrong++;
-      System.out.printf("%s(%s): got %016x, StrictMath %016x%n", name, Double.toString(in),
+      System.out.printf("%s(%s): got %016x, oracle %016x%n", name, Double.toString(in),
           Double.doubleToRawLongBits(got), Double.doubleToRawLongBits(expected));
     }
   }
@@ -574,6 +600,7 @@ public final class Consumer {
     checkPair("atan2", StrictMath::atan2, false);
     checkPair("hypot", StrictMath::hypot, true);
     checkPair("pow", StrictMath::pow, false);
+    checkIntel();
     Module module = VFdlibm.class.getModule();
     String in = module.isNamed() ? module.getName() : "";
     System.out.printf("%d lanes at %d bits, %d wrong; the library is in %s%n", lanes,
@@ -583,7 +610,7 @@ public final class Consumer {
       System.exit(1);
     }
     if (!uncalled().isEmpty()) {
-      System.out.printf("VFdlibm has public methods this consumer does not call: %s; "
+      System.out.printf("the library has public methods this consumer does not call: %s; "
           + "add them to dev/jar-check.sh%n", uncalled());
       System.exit(1);
     }

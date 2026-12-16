@@ -11,6 +11,14 @@ two NaNs with different bits in a function of two arguments (`AGENTS.md`, "Relea
 
 ## [Unreleased]
 
+### Added
+
+- `IntelSinCos.sin` and `IntelSinCos.cos`, a scalar Java reference of Intel's `sin` and `cos`
+  written from bionic's BSD-licensed `s_sin.S` and `s_cos.S` (issue 220). On an x86 JDK 25 each
+  equals `Math.sin` and `Math.cos` bit for bit on `2^-252 <= |x| < 90112` and on the smaller
+  arguments; `|x| >= 90112`, NaN and the infinities call `Math`. It is not `StrictMath`'s result and
+  no part of the contract above, which concerns `VFdlibm`.
+
 ## [0.3.2] - 2026-11-30
 
 ### Added
