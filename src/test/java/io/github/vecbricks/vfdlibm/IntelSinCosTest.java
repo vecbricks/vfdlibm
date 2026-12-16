@@ -48,6 +48,14 @@ class IntelSinCosTest {
     assumeTrue(
         "amd64".equals(arch) || "x86_64".equals(arch),
         "Math.sin and Math.cos are Intel's stubs on x86 only; this host is " + arch);
+    // HotSpot's stubs can be off (-XX:-UseLibmIntrinsic), and other JVMs have none: then Math is
+    // fdlibm's, which differs from the stubs on about 3% of inputs, so look for one that differs.
+    boolean differs = false;
+    for (int i = 1; i <= 2000 && !differs; i++) {
+      double x = i * 0.0137;
+      differs = Math.sin(x) != StrictMath.sin(x) || Math.cos(x) != StrictMath.cos(x);
+    }
+    assumeTrue(differs, "Math.sin and Math.cos equal StrictMath's on 2000 inputs: no Intel stubs");
   }
 
   private static boolean inMainPath(double x) {
@@ -224,6 +232,8 @@ class IntelSinCosTest {
   @Test
   void tablesEqualTheAssemblyWords() throws IOException {
     Path dir = Path.of("reference", "bionic-libm-x86_64");
+    assertTrue(
+        Files.isDirectory(dir), "run from the project's directory: no " + dir.toAbsolutePath());
     for (String file : new String[] {"s_sin.S", "s_cos.S"}) {
       Map<String, List<Long>> l = labels(dir.resolve(file));
       List<Long> table = l.get("Ctable");
@@ -243,10 +253,21 @@ class IntelSinCosTest {
       same(lane(l.get("P_3"), 0), IntelSinCosTables.P_3, file + " P_3");
       same(lane(l.get("PI32INV"), 0), IntelSinCosTables.PI32INV, file + " PI32INV");
       same(lane(l.get("ONEHALF"), 0), IntelSinCosTables.ONEHALF, file + " ONEHALF");
+      same(lane(l.get("SIGN_MASK"), 0), -0.0, file + " SIGN_MASK");
     }
     same(lane(labels(dir.resolve("s_cos.S")).get("P_1"), 0), IntelSinCosTables.P_1, "P_1");
     same(lane(labels(dir.resolve("s_cos.S")).get("ONE"), 0), IntelSinCosTables.ONE, "ONE");
-    same(lane(labels(dir.resolve("s_sin.S")).get("ALL_ONES"), 0),
-        IntelSinCosTables.ALL_ONES, "ALL_ONES");
+    Map<String, List<Long>> sin = labels(dir.resolve("s_sin.S"));
+    same(lane(sin.get("ALL_ONES"), 0), IntelSinCosTables.ALL_ONES, "ALL_ONES");
+    same(lane(sin.get("TWO_POW_55"), 0), IntelSinCosTables.TWO_POW_55, "TWO_POW_55");
+    same(lane(sin.get("TWO_POW_M55"), 0), IntelSinCosTables.TWO_POW_M55, "TWO_POW_M55");
+    same(lane(sin.get("P_1"), 0), IntelSinCosTables.P_1, "s_sin.S P_1 label");
+    // s_sin.S loads P_1 as an immediate, not from its label.
+    Matcher imm =
+        Pattern.compile("movq\\s+\\$0x([0-9a-f]{16}),\\s*%r8")
+            .matcher(Files.readString(dir.resolve("s_sin.S")));
+    assertTrue(imm.find(), "s_sin.S's P_1 immediate");
+    same(Double.longBitsToDouble(Long.parseUnsignedLong(imm.group(1), 16)),
+        IntelSinCosTables.P_1, "s_sin.S P_1 immediate");
   }
 }

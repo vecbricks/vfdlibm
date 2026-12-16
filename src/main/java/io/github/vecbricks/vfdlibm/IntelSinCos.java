@@ -102,7 +102,8 @@ public final class IntelSinCos {
    * what is {@code Math.sin}'s.
    *
    * @param x the argument in radians
-   * @return {@code Math.sin(x)} on an x86 JDK, bit for bit, for every argument tested
+   * @return {@code Math.sin(x)} on an x86 JDK, bit for bit, for every argument tested; for an
+   *     argument outside the ported paths, {@code Math.sin(x)} of whatever host this runs on
    */
   public static double sin(double x) {
     long bits = Double.doubleToRawLongBits(x);
@@ -128,7 +129,7 @@ public final class IntelSinCos {
     int n = (int) y;
     double nd = n;
     int e = (n & 63) << 2;
-    return main(x, nd, e);
+    return reduceAndSum(x, nd, e);
   }
 
   /**
@@ -136,7 +137,8 @@ public final class IntelSinCos {
    * what is {@code Math.cos}'s.
    *
    * @param x the argument in radians
-   * @return {@code Math.cos(x)} on an x86 JDK, bit for bit, for every argument tested
+   * @return {@code Math.cos(x)} on an x86 JDK, bit for bit, for every argument tested; for an
+   *     argument outside the ported paths, {@code Math.cos(x)} of whatever host this runs on
    */
   public static double cos(double x) {
     long bits = Double.doubleToRawLongBits(x);
@@ -157,7 +159,7 @@ public final class IntelSinCos {
     // cos is sin shifted by a quarter turn: s_cos.S adds 1865232 (16 mod 64) to N before the
     // table index, and takes N itself, without the shift, for the reduction.
     int e = ((n + 1865232) & 63) << 2;
-    return main(x, nd, e);
+    return reduceAndSum(x, nd, e);
   }
 
   /**
@@ -167,7 +169,7 @@ public final class IntelSinCos {
    * pols_hi) + res_hi}, where {@code s_sin.S} adds {@code res_hi} to the same chain), which is the
    * same value: each addition's two operands are the same two doubles, and addition commutes.
    */
-  private static double main(double x, double nd, int e) {
+  private static double reduceAndSum(double x, double nd, int e) {
     double m1 = nd * P_1;
     double m2 = nd * P_2;
     double m3 = nd * P_3;

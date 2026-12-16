@@ -233,7 +233,8 @@ thing from `VFdlibm`: not a vector function, no `StrictMath` contract, x86 only.
   copy from or translate OpenJDK's `FdLibm.java`, HotSpot's Intel LIBM stubs or glibc, which are
   GPL or LGPL. The one exception is Intel's own BSD-licensed copy of the same algorithm, bionic's
   `s_sin.S` and `s_cos.S` in `reference/bionic-libm-x86_64/`, from which alone `IntelSinCos`
-  (section 3, "Intel's `sin` and `cos`") is written.
+  (section 3, "Intel's `sin` and `cos`") is written. Their commit is not yet confirmed against
+  bionic's history (that directory's `SOURCES.md`).
 - The result must be the same; the implementation may differ. Every lane stays bit-identical to
   `StrictMath` (a two-NaN lane of a function of two arguments aside), and a port may compute
   differently from the C only where a written proof, formal or informal, shows the result equal for
