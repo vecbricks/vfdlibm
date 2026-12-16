@@ -9,7 +9,9 @@ released as `io.github.vecbricks:vfdlibm`: `exp`, `expm1`, `log`, `log1p` and `l
 0.3.1 computes all of `hypot`'s lanes in the vector, where `pow` has its common path in the vector
 and its other lanes finished per lane. Since 0.3.2: `tanh`, the first of the plan's later set,
 which matches `StrictMath.tanh` (and not `Math.tanh`, a HotSpot stub on x86) in every lane, the
-infinities and NaNs included, computed in the vector. Functions are added one at a time, as
+infinities and NaNs included, computed in the vector. Since 0.3.3: `IntelSinCos`, a scalar
+reference of Intel's `sin` and `cos`, equal to `Math.sin` and `Math.cos` on an x86 JDK 25 and
+outside the contract below, which is `VFdlibm`'s. Functions are added one at a time, as
 [Varka](https://github.com/vecbricks/varka) needs them. A minor version may break the API and a
 patch may not; adding a function is a patch. Bit identity with `StrictMath` is the contract, and no
 version changes it (`CHANGELOG.md`); the one lane it excepts is a lane of two NaNs with different
@@ -18,7 +20,7 @@ bits in `atan2`, `hypot` or `pow`.
 **Speedup over `StrictMath`** of the latest release, per host, from the committed results
 files:
 
-<!-- speedup-table: v0.3.2 -->
+<!-- speedup-table: v0.3.3 -->
 
 | Function | xeon8573c (AVX-512): common / mixed | xeon6973p (AVX-512): common / mixed | epyc9v45 (AVX-512): common / mixed | epyc7763 (AVX2): common / mixed | neoversen2 (Arm): common / mixed |
 |---|---|---|---|---|---|
@@ -33,11 +35,11 @@ files:
 | `asin` | 2.31x / 2.08x | not measured | not measured | 2.07x / 1.52x | not measured |
 | `atan` | 3.48x / 2.30x | not measured | not measured | 1.77x / 1.51x | not measured |
 | `acos` | 2.21x / 1.90x | not measured | not measured | 1.99x / 1.36x | not measured |
-| `atan2` | 2.72x / 2.08x | not measured | not measured | 1.72x / 1.55x | older code |
+| `atan2` | older code | not measured | not measured | 1.74x / 1.59x | older code |
 | `hypot` | 2.04x / 1.27x | 1.93x / re-run needed | 2.55x / 2.10x | 1.33x / 1.38x | 0.70x / 0.80x |
 | `pow` | 11.79x / 7.43x | not measured | not measured | 4.88x / 4.28x | not measured |
 
-For vfdlibm 0.3.2 (tag v0.3.2). Each figure is `StrictMath` called once per lane (the
+For vfdlibm 0.3.3 (tag v0.3.3). Each figure is `StrictMath` called once per lane (the
 `scalarStrictMath` row) over the function's default arm at the host's preferred species (its
 `<arm>Preferred` row), by minimum ns/op within one run; where a file holds several runs, the lowest
 of their ratios is shown; from one run, a ratio under 1.4x is marked, and one under 1.3x says
@@ -168,7 +170,7 @@ mvn -q clean compile org.apache.maven.plugins:maven-dependency-plugin:3.7.0:buil
 java --module-path "target/classes:$(cat cp.txt)" -m example/example.Main
 ```
 
-Each function takes a vector of any species of 128 bits or more. Released in 0.3.2: `exp`, `expm1`,
+Each function takes a vector of any species of 128 bits or more. Released in 0.3.3: `exp`, `expm1`,
 `log`, `log10`, `log1p`, `sinh`, `cosh`, `tanh`, `asin`, `atan` and `acos`, and the three that take
 two vectors, `atan2(y, x)`, `hypot(x, y)` and `pow(x, y)`. The system property `vfdlibm.fault`
 plants a fault, for this project's tests only, and works in the shipped jar too: never set it,
