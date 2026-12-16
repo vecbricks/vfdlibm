@@ -79,7 +79,7 @@ A client that depends on the released jar, from Maven Central. Its `pom.xml`:
     <dependency>
       <groupId>io.github.vecbricks</groupId>
       <artifactId>vfdlibm</artifactId>
-      <version>0.3.2</version>
+      <version>0.3.3</version>
     </dependency>
   </dependencies>
 </project>
