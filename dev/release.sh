@@ -15,19 +15,19 @@
 #   dev/release.sh --check 0.1.0          the checks only, nothing changed
 #   dev/release.sh --self-test            the script's own checks and flow, in scratch repositories
 #
-# The checks: a clean main at origin/main; no tag v<version>, here or on origin; a
-# `## [<version>]` section and a `[<version>]:` link line in CHANGELOG.md; a pom at
+# The checks: a clean main at origin/main; no tag v<version>, here or on origin; a `##
+# [<version>]` section and a `[<version>]:` link line in CHANGELOG.md; a pom at
 # <version>-SNAPSHOT. The release: sets the pom's version, its <scm><tag> (v<version>, which
 # dev/release-version.sh requires of a tag) and project.build.outputTimestamp (so that the jars
 # are reproducible), dates the changelog section, runs `mvn -B -Prelease -Dgpg.skip=true clean
-# verify` with every test and dev/jar-check.sh --release on the jars it builds, commits
-# "Release <version>", tags v<version>, and commits the next -SNAPSHOT (with <scm><tag> back
-# at HEAD). A failure on the way puts the tree back. It pushes nothing and deploys nothing: it
-# prints what the owner runs next: the push of main and the tag, then, once the dry run
-# (.github/workflows/release.yml) and CI are green on the tag, `mvn -B -Prelease clean deploy` on
-# the tag, which signs with the owner's key and uploads to Central. The jars that deploy builds
-# are those this script checked because the build is reproducible (project.build.outputTimestamp
-# in pom.xml). AGENTS.md, "Releases".
+# verify` with every test and dev/jar-check.sh --release on the jars it builds, commits "Release
+# <version>", tags v<version>, and commits the next -SNAPSHOT (with <scm><tag> back at HEAD). It
+# works in a temporary worktree, so a failure on the way leaves the checkout as it was. It pushes
+# nothing and deploys nothing: it prints what the owner runs next: the push of main and the tag,
+# then, once the dry run (.github/workflows/release.yml) and CI are green on the tag, `mvn -B
+# -Prelease clean deploy` on the tag, which signs with the owner's key and uploads to Central. The
+# jars that deploy builds are those this script checked because the build is reproducible
+# (project.build.outputTimestamp in pom.xml). AGENTS.md, "Releases".
 #
 # Its commits end with a Generated-by line, as the project's commits do (CLAUDE.md);
 # RELEASE_GENERATED_BY replaces the line's value (default: Claude Code (Sonnet 5.5), the tool
@@ -35,6 +35,7 @@
 # Exit status: 0 when it passed, 1 when it refused, 2 for a usage error or a missing tool.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+ROOT="$(pwd)"
 
 GENERATED_BY="${RELEASE_GENERATED_BY-Claude Code (Sonnet 5.5)}"
 
@@ -104,45 +105,70 @@ commit() {
   fi
 }
 
+# The release is made in a worktree of its own, so whatever fails or is interrupted leaves the
+# owner's checkout as it is. Only the last step moves main, and it moves nothing but main.
+WORK=
+TAG_MADE=
+clean_up() {
+  # To its end, whatever fails in it and however often it is interrupted.
+  trap '' INT TERM HUP
+  set +e
+  cd "$ROOT"
+  [ -z "$TAG_MADE" ] || git tag -d "$TAG_MADE" > /dev/null 2>&1
+  [ -n "$WORK" ] || return
+  # A test JVM that is still going down may write into target/ meanwhile.
+  rm -rf "$WORK" 2> /dev/null || { sleep 2; rm -rf "$WORK"; }
+  # Not `prune`, which would forget every worktree of the owner whose folder is away just now.
+  git worktree remove --force "$WORK/release" 2> /dev/null
+  [ ! -e "$WORK" ] || echo "could not remove $WORK: remove it by hand" >&2
+}
+
 release() {
-  local version="$1" next="$2" tag="v$1" start
+  local version="$1" next="$2" tag="v$1" start made
   command -v mvn > /dev/null || usage_error "mvn is not on the PATH (Java 25 and Maven are needed)"
-  # From here on a failure puts the tree back, so a half-made release never stays behind.
   start="$(git rev-parse HEAD)"
-  # An interrupt puts the tree back too, not only a failing command.
-  trap 'git tag -d "$tag" > /dev/null 2>&1 || true; git reset -q --hard "$start"' ERR
-  trap 'trap - ERR; git tag -d "$tag" > /dev/null 2>&1 || true; git reset -q --hard "$start"
-        exit 1' INT TERM HUP
+  trap clean_up EXIT
+  trap 'exit 1' INT TERM HUP
+  WORK="$(mktemp -d)"
+  git worktree add -q --detach "$WORK/release" "$start"
+  cd "$WORK/release"
 
   edit_pom "$version" "$tag" "$(date -u +%FT%TZ)"
   # -i.bak and the removal below work in GNU and BSD sed alike.
   sed -i.bak -E "s/^## \[${version//./\\.}\].*/## [$version] - $(date -u +%F)/" CHANGELOG.md
   rm -f CHANGELOG.md.bak
-  dev/release-version.sh "$tag" > /dev/null || {
-    dev/release-version.sh "$tag" || true
-    false
-  }
+  dev/release-version.sh "$tag"
   # Everything, from no stale target; the release profile builds the sources and Javadoc jars,
   # unsigned here: `deploy` on the tag signs them with the owner's key.
   mvn -B -Prelease -Dgpg.skip=true clean verify
   dev/jar-check.sh --release
   commit "Release $version"
+  # No signal between a step and the note of it, which clean_up reads.
+  trap '' INT TERM HUP
   git tag -a "$tag" -m "vfdlibm $version"
-
+  TAG_MADE="$tag"
+  trap 'exit 1' INT TERM HUP
   edit_pom "$next" HEAD
   commit "Start $next"
-  trap - ERR INT TERM HUP
+  made="$(git rev-parse HEAD)"
+
+  cd "$ROOT"
+  [ "$(git branch --show-current)" = main ] && [ "$(git rev-parse HEAD)" = "$start" ] \
+    || fail "main moved or another branch was checked out during the build; run it again"
+  trap '' INT TERM HUP
+  git merge -q --ff-only "$made"
+  TAG_MADE=
 
   cat <<EOF
 
 Release $version is committed and tagged $tag locally; main is at $next.
 Review it:   git log --oneline -3 && git show $tag --stat
 Then, as the owner (Central token, signing key and GPG_TTY needed, see AGENTS.md, "Releases"):
-  git push origin main $tag
+  git push --atomic origin main $tag
   (wait for the Release dry run and CI to go green on the tag)
-  git checkout $tag && mvn -B -Prelease clean deploy && git checkout main
-  (publish the deployment at the Central portal)
-To drop the release before pushing:  git tag -d $tag && git reset --hard $start
+  git checkout $tag && mvn -B -Prelease clean deploy
+  (check the deployment at the Central portal, only then publish it, and git checkout main)
+To drop the release before pushing:  git tag -d $tag && git reset --keep $start
 EOF
 }
 
@@ -157,10 +183,22 @@ self_test() {
   export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
   # A stub mvn and jar check: this tests the script's flow, not a build.
   mkdir "$tmp/bin"
-  printf '#!/bin/sh\n[ "${STUB_MVN_TERM:-}" != 1 ] || { kill -TERM "$PPID"; sleep 2; }\n' \
-    > "$tmp/bin/mvn"
-  printf '[ "${STUB_MVN_FAILS:-}" != 1 ]\n' >> "$tmp/bin/mvn"
-  chmod +x "$tmp/bin/mvn"
+  cat > "$tmp/bin/mvn" <<'MVN'
+#!/bin/sh
+[ "${STUB_MVN_TERM:-}" != 1 ] || { kill -TERM "$PPID"; sleep 2; }
+[ -z "${STUB_MVN_EDITS:-}" ] || echo mine >> "$STUB_MVN_EDITS"
+[ -z "${STUB_MVN_SWITCHES:-}" ] || git -C "$STUB_MVN_SWITCHES" checkout -q -b mine
+[ "${STUB_MVN_FAILS:-}" != 1 ]
+MVN
+  # A git that sends a signal to the script right after one step, for the cases about it.
+  cat > "$tmp/bin/git" <<GIT
+#!/bin/sh
+"$(command -v git)" "\$@"
+status=\$?
+[ "\${STUB_GIT_TERM:-none}" != "\$1 \$2" ] || kill -TERM "\$PPID"
+exit \$status
+GIT
+  chmod +x "$tmp/bin/mvn" "$tmp/bin/git"
 
   # scratch <name>: a bare origin and a clone of it on main, holding the scripts, a minimal pom
   # at 0.1.0-SNAPSHOT and a changelog with a 0.1.0 section; the clone is $tmp/<name>.
@@ -266,23 +304,75 @@ POM
     (cd "$here" && git log --format='%h %s' -4)
     failed=$((failed + 1))
   fi
+  # untouched <what>: the clone $here has no tag, no commit, no change and no worktree more.
+  untouched() {
+    if [ -z "$(git -C "$here" status --porcelain)" ] \
+        && [ "$(git -C "$here" rev-parse main)" = "$(git -C "$here" rev-parse origin/main)" ] \
+        && [ "$(git -C "$here" worktree list | wc -l)" -eq 1 ] \
+        && ! git -C "$here" rev-parse -q --verify refs/tags/v0.1.0 > /dev/null; then
+      echo "ok    $1 leaves the clone as it was"
+    else
+      echo "FAIL  $1 left something behind"
+      failed=$((failed + 1))
+    fi
+  }
   scratch failing;    STUB_MVN_FAILS=1 expect "a failing build" 1 "" 0.1.0
-  if [ -z "$(cd "$here" && git status --porcelain)" ] \
-      && [ "$(cd "$here" && git rev-parse HEAD)" = "$(cd "$here" && git rev-parse origin/main)" ] \
-      && ! (cd "$here" && git rev-parse -q --verify refs/tags/v0.1.0 > /dev/null); then
-    echo "ok    a failing build leaves the tree, the branch and the tags as they were"
+                      untouched "a failing build"
+  scratch term;       STUB_MVN_TERM=1 expect "an interrupted build" 1 "" 0.1.0
+                      untouched "an interrupted build"
+  scratch unsigned;   (cd "$here" && git config commit.gpgsign true && git config gpg.program false)
+                      expect "a commit that fails" 128 "failed to" 0.1.0
+                      untouched "a commit that fails"
+  scratch second
+                      # shellcheck disable=SC2016  # the hook expands them
+                      printf '#!/bin/sh\n[ "$(git log -1 --format=%%s)" = init ]\n' \
+                        > "$here/.git/hooks/pre-commit"
+                      chmod +x "$here/.git/hooks/pre-commit"
+                      expect "a second commit that fails" 1 "" 0.1.0
+                      untouched "a second commit that fails"
+  scratch switched;   STUB_MVN_SWITCHES="$here" expect "a branch switched during the build" 1 \
+                        "another branch was checked out" 0.1.0
+                      untouched "a branch switched during the build"
+  scratch tagterm;    STUB_GIT_TERM="tag -a" expect "a signal while the tag is made" 0 \
+                        "Release 0.1.0 is committed" 0.1.0
+  scratch mergeterm;  STUB_GIT_TERM="merge -q" expect "a signal while main moves" 0 \
+                        "Release 0.1.0 is committed" 0.1.0
+  if [ "$(git -C "$here" rev-parse 'v0.1.0^{commit}')" = "$(git -C "$here" rev-parse main~1)" ]
+  then
+    echo "ok    after a signal while main moves, main holds the tagged commit"
   else
-    echo "FAIL  a failing build left something behind"
+    echo "FAIL  after a signal while main moves, main and the tag do not agree"
     failed=$((failed + 1))
   fi
 
-  scratch term;       STUB_MVN_TERM=1 expect "an interrupted build" 1 "" 0.1.0
-  if [ -z "$(cd "$here" && git status --porcelain)" ] \
-      && [ "$(cd "$here" && git rev-parse HEAD)" = "$(cd "$here" && git rev-parse origin/main)" ] \
-      && ! (cd "$here" && git rev-parse -q --verify refs/tags/v0.1.0 > /dev/null); then
-    echo "ok    an interrupted build leaves the tree, the branch and the tags as they were"
+  # kept <what> <file>: the line that the stub wrote into the owner's file is there.
+  kept() {
+    if [ "$(tail -n 1 "$2")" = mine ] \
+        && [ "$(git -C "$here" rev-parse main)" = "$(git -C "$here" rev-parse origin/main)" ] \
+        && ! git -C "$here" rev-parse -q --verify refs/tags/v0.1.0 > /dev/null; then
+      echo "ok    $1 is still there, with no tag and no commit"
+    else
+      echo "FAIL  $1 is gone, or a tag or a commit was left"
+      failed=$((failed + 1))
+    fi
+  }
+  scratch edited;     (cd "$here" && echo x > notes && git add -A && git commit -q -m x \
+                        && git push -q origin main 2> /dev/null)
+                      STUB_MVN_EDITS="$here/notes" STUB_MVN_FAILS=1 \
+                        expect "a file edited during a build that fails" 1 "" 0.1.0
+                      kept "a file edited during a build that fails" "$here/notes"
+  scratch overlap;    STUB_MVN_EDITS="$here/CHANGELOG.md" \
+                        expect "the changelog edited during the build" 1 "overwritten" 0.1.0
+                      kept "the changelog edited during the build" "$here/CHANGELOG.md"
+
+  scratch away;       (cd "$here" && git worktree add -q -b other "$tmp/other" \
+                        && mv "$tmp/other" "$tmp/moved")
+                      STUB_MVN_FAILS=1 expect "a failing build, a worktree away" 1 "" 0.1.0
+  mv "$tmp/moved" "$tmp/other"
+  if git -C "$tmp/other" status > /dev/null 2>&1; then
+    echo "ok    a worktree of the owner whose folder was away still works"
   else
-    echo "FAIL  an interrupted build left something behind"
+    echo "FAIL  a worktree of the owner whose folder was away is forgotten"
     failed=$((failed + 1))
   fi
 
