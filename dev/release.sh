@@ -110,8 +110,17 @@ commit() {
 WORK=
 TAG_MADE=
 clean_up() {
-  [ -z "$TAG_MADE" ] || git -C "$ROOT" tag -d "$TAG_MADE" > /dev/null 2>&1 || true
-  [ -z "$WORK" ] || { rm -rf "$WORK"; git -C "$ROOT" worktree prune; }
+  # To its end, whatever fails in it and however often it is interrupted.
+  trap '' INT TERM HUP
+  set +e
+  cd "$ROOT"
+  [ -z "$TAG_MADE" ] || git tag -d "$TAG_MADE" > /dev/null 2>&1
+  [ -n "$WORK" ] || return
+  # A test JVM that is still going down may write into target/ meanwhile.
+  rm -rf "$WORK" 2> /dev/null || { sleep 2; rm -rf "$WORK"; }
+  # Not `prune`, which would forget every worktree of the owner whose folder is away just now.
+  git worktree remove --force "$WORK/release" 2> /dev/null
+  [ ! -e "$WORK" ] || echo "could not remove $WORK: remove it by hand" >&2
 }
 
 release() {
@@ -134,8 +143,11 @@ release() {
   mvn -B -Prelease -Dgpg.skip=true clean verify
   dev/jar-check.sh --release
   commit "Release $version"
+  # No signal between a step and the note of it, which clean_up reads.
+  trap '' INT TERM HUP
   git tag -a "$tag" -m "vfdlibm $version"
   TAG_MADE="$tag"
+  trap 'exit 1' INT TERM HUP
   edit_pom "$next" HEAD
   commit "Start $next"
   made="$(git rev-parse HEAD)"
@@ -143,6 +155,7 @@ release() {
   cd "$ROOT"
   [ "$(git branch --show-current)" = main ] && [ "$(git rev-parse HEAD)" = "$start" ] \
     || fail "main moved or another branch was checked out during the build; run it again"
+  trap '' INT TERM HUP
   git merge -q --ff-only "$made"
   TAG_MADE=
 
@@ -177,7 +190,15 @@ self_test() {
 [ -z "${STUB_MVN_SWITCHES:-}" ] || git -C "$STUB_MVN_SWITCHES" checkout -q -b mine
 [ "${STUB_MVN_FAILS:-}" != 1 ]
 MVN
-  chmod +x "$tmp/bin/mvn"
+  # A git that sends a signal to the script right after one step, for the cases about it.
+  cat > "$tmp/bin/git" <<GIT
+#!/bin/sh
+"$(command -v git)" "\$@"
+status=\$?
+[ "\${STUB_GIT_TERM:-none}" != "\$1 \$2" ] || kill -TERM "\$PPID"
+exit \$status
+GIT
+  chmod +x "$tmp/bin/mvn" "$tmp/bin/git"
 
   # scratch <name>: a bare origin and a clone of it on main, holding the scripts, a minimal pom
   # at 0.1.0-SNAPSHOT and a changelog with a 0.1.0 section; the clone is $tmp/<name>.
@@ -312,12 +333,46 @@ POM
   scratch switched;   STUB_MVN_SWITCHES="$here" expect "a branch switched during the build" 1 \
                         "another branch was checked out" 0.1.0
                       untouched "a branch switched during the build"
-  scratch edited;     STUB_MVN_EDITS="$here/notes" expect "a file written during the build" 0 \
+  scratch tagterm;    STUB_GIT_TERM="tag -a" expect "a signal while the tag is made" 0 \
                         "Release 0.1.0 is committed" 0.1.0
-  if [ "$(cat "$here/notes")" = mine ]; then
-    echo "ok    the file written during the build is still there"
+  scratch mergeterm;  STUB_GIT_TERM="merge -q" expect "a signal while main moves" 0 \
+                        "Release 0.1.0 is committed" 0.1.0
+  if [ "$(git -C "$here" rev-parse 'v0.1.0^{commit}')" = "$(git -C "$here" rev-parse main~1)" ]
+  then
+    echo "ok    after a signal while main moves, main holds the tagged commit"
   else
-    echo "FAIL  the file written during the build is gone"
+    echo "FAIL  after a signal while main moves, main and the tag do not agree"
+    failed=$((failed + 1))
+  fi
+
+  # kept <what> <file>: the line that the stub wrote into the owner's file is there.
+  kept() {
+    if [ "$(tail -n 1 "$2")" = mine ] \
+        && [ "$(git -C "$here" rev-parse main)" = "$(git -C "$here" rev-parse origin/main)" ] \
+        && ! git -C "$here" rev-parse -q --verify refs/tags/v0.1.0 > /dev/null; then
+      echo "ok    $1 is still there, with no tag and no commit"
+    else
+      echo "FAIL  $1 is gone, or a tag or a commit was left"
+      failed=$((failed + 1))
+    fi
+  }
+  scratch edited;     (cd "$here" && echo x > notes && git add -A && git commit -q -m x \
+                        && git push -q origin main 2> /dev/null)
+                      STUB_MVN_EDITS="$here/notes" STUB_MVN_FAILS=1 \
+                        expect "a file edited during a build that fails" 1 "" 0.1.0
+                      kept "a file edited during a build that fails" "$here/notes"
+  scratch overlap;    STUB_MVN_EDITS="$here/CHANGELOG.md" \
+                        expect "the changelog edited during the build" 1 "overwritten" 0.1.0
+                      kept "the changelog edited during the build" "$here/CHANGELOG.md"
+
+  scratch away;       (cd "$here" && git worktree add -q -b other "$tmp/other" \
+                        && mv "$tmp/other" "$tmp/moved")
+                      STUB_MVN_FAILS=1 expect "a failing build, a worktree away" 1 "" 0.1.0
+  mv "$tmp/moved" "$tmp/other"
+  if git -C "$tmp/other" status > /dev/null 2>&1; then
+    echo "ok    a worktree of the owner whose folder was away still works"
+  else
+    echo "FAIL  a worktree of the owner whose folder was away is forgotten"
     failed=$((failed + 1))
   fi
 
