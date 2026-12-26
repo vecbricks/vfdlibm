@@ -257,24 +257,24 @@ and pass `dev/jar-check.sh --release`. The steps:
    and `project.build.outputTimestamp` are left out of the comparison. Between the merge of
    this pull request and the tag, `main` takes no change to code under a benchmark or to
    `pom.xml`, which would move the table and fail its check.
-2. On an up-to-date `main`, `dev/release.sh <version>` checks the tree, sets the pom's version
-   (from any `-SNAPSHOT`, so a minor is released the same way),
-   its `<scm><tag>` and `project.build.outputTimestamp` (so that the jars are reproducible), runs
-   `mvn -B -Prelease -Dgpg.skip=true clean verify` with every test and `dev/jar-check.sh
-   --release` on the jars, commits "Release <version>", tags `v<version>` and commits the next
-   `-SNAPSHOT`: the two commits, "Release" and "Start", go to `main` without a pull request, end
-   with a `Generated-by:` line that `RELEASE_GENERATED_BY` sets (empty: no line), and touch only
-   the pom and the changelog. It pushes nothing; `dev/release.sh --check <version>` only checks, and
-   `dev/release.sh --self-test` runs the script's own checks in scratch repositories (CI runs
-   it in `release.yml`'s `version` job).
-3. `git push origin main v<version>`. The push of the tag runs the dry run, which checks that
-   the tag is `v<version>`, the pom says `<version>` and the tagged commit is on `main`
-   (`dev/release-version.sh`), and builds the release's jars as a release would; ci.yml's jobs
-   and the proofs under both solvers run on it too. Wait for it and for CI to be green: nothing
-   is uploaded yet, and a red tag is dropped by deleting it on origin and here. While it is
-   dropped, `main` is past the release (its pom at the next `-SNAPSHOT`), and the README's
-   speedup table is checked against the "Release <version>" commit in `main`'s history, with a
-   note; tag the fixed release again, or set the table's marker back to the previous release
+2. On an up-to-date `main`, `dev/release.sh <version>` checks the tree, sets the pom's version (from
+   any `-SNAPSHOT`, so a minor is released the same way), its `<scm><tag>` and
+   `project.build.outputTimestamp` (so that the jars are reproducible), runs `mvn -B -Prelease
+   -Dgpg.skip=true clean verify` with every test and `dev/jar-check.sh --release` on the jars,
+   commits "Release <version>", tags `v<version>` and commits the next `-SNAPSHOT`, all in a
+   temporary worktree, so a failure leaves the checkout as it was: the two commits, "Release" and
+   "Start", go to `main` without a pull request, end with a `Generated-by:` line that
+   `RELEASE_GENERATED_BY` sets (empty: no line), and touch only the pom and the changelog. It pushes
+   nothing; `dev/release.sh --check <version>` only checks, and `dev/release.sh --self-test` runs
+   the script's own checks in scratch repositories (CI runs it in `release.yml`'s `version` job).
+3. `git push --atomic origin main v<version>`, so that both arrive or neither. The push of the tag
+   runs the dry run, which checks that the tag is `v<version>`, the pom says `<version>` and the
+   tagged commit is on `main` (`dev/release-version.sh`), and builds the release's jars as a release
+   would; ci.yml's jobs and the proofs under both solvers run on it too. Wait for it and for CI to
+   be green: nothing is uploaded yet, and a red tag is dropped by deleting it on origin and here.
+   While it is dropped, `main` is past the release (its pom at the next `-SNAPSHOT`), and the
+   README's speedup table is checked against the "Release <version>" commit in `main`'s history,
+   with a note; tag the fixed release again, or set the table's marker back to the previous release
    (`bench/readme-table.py --write --tag v<previous>`).
 4. `git checkout v<version> && mvn -B -Prelease clean deploy` builds the sources and Javadoc
    jars, signs them with the owner's key and uploads them to Central's portal; publish the
